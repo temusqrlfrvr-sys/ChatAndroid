@@ -93,7 +93,7 @@
 
                 <div class="flex items-center justify-between text-xs text-emerald-200/80 relative z-10 pt-6 border-t border-white/10">
                     <span>Google Apps Script Cloud Engine</span>
-                    <span>v3.1 Multi-Device Edition</span>
+                    <span>v3.3 Multi-Device Edition</span>
                 </div>
             </div>
 
@@ -708,7 +708,7 @@
          * GOOGLE APPS SCRIPT WEB APP URL
          * =====================================================================
          */
-        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw14S4aCZFcTUa0YPtoVyH1ooBJCBAilp9jAj4vvQzjabVK7PinfTQTWPo4bEhDd5o3eA/exec';
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwZAca-vL1LOsjSIpUo5_BR7h038W3ZiMbKj62DGWHnM7onb3JFyjeonYkf53kdYok5AQ/exec';
 
         const ADMIN_CREDENTIALS = {
             username: 'ADMIN',
@@ -746,8 +746,7 @@
         };
 
         /**
-         * Google Apps Script API Helper
-         * Uses fetch(..., { redirect: "follow" }) with JSONP fallback on network/CORS errors.
+         * JSONP Request Helper (avoids cross-origin fetch CORS blocks with Apps Script)
          */
         function jsonpRequest(paramsObj) {
             return new Promise((resolve, reject) => {
@@ -774,7 +773,7 @@
 
                 script.onerror = () => {
                     cleanup();
-                    reject(new Error('Could not load Apps Script endpoint. Check deployment access ("Anyone") and URL.'));
+                    reject(new Error('Could not load Apps Script endpoint. Check deployment access ("Anyone") and New version.'));
                 };
 
                 script.src = SCRIPT_URL + sep + query;
@@ -787,25 +786,13 @@
                 throw new Error('Please paste your Google Apps Script Web App URL into SCRIPT_URL inside index.html.');
             }
 
-            let data = null;
-            try {
-                const res = await fetch(SCRIPT_URL, {
-                    method: 'POST',
-                    redirect: 'follow',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify(payload)
-                });
-                const text = await res.text();
-                data = JSON.parse(text);
-            } catch (_fetchErr) {
-                // Fallback to JSONP GET request if POST is blocked or redirected unexpectedly
-                const flatParams = {};
-                Object.keys(payload).forEach(k => {
-                    const v = payload[k];
-                    flatParams[k] = typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '');
-                });
-                data = await jsonpRequest(flatParams);
-            }
+            const flatParams = {};
+            Object.keys(payload || {}).forEach(k => {
+                const v = payload[k];
+                flatParams[k] = typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '');
+            });
+
+            const data = await jsonpRequest(flatParams);
 
             if (!data || !data.ok) {
                 throw new Error((data && data.error) || 'Server error');
