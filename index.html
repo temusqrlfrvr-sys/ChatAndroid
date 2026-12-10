@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <title>ChatAndroid — Cloud-Synced Material Messaging</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -93,20 +96,25 @@
 
                 <div class="flex items-center justify-between text-xs text-emerald-200/80 relative z-10 pt-6 border-t border-white/10">
                     <span>Google Apps Script Cloud Engine</span>
-                    <span>v3.4 Multi-Device Edition</span>
+                    <span>v3.5 Multi-Device Edition</span>
                 </div>
             </div>
 
             <!-- Right Auth Panel -->
             <div class="lg:col-span-6 xl:col-span-5 w-full h-full flex flex-col justify-between p-6 sm:p-10 xl:p-14 bg-white overflow-y-auto">
-                <div class="flex items-center justify-between lg:justify-end">
+                <div class="flex items-center justify-between lg:justify-end gap-2">
                     <div class="flex items-center gap-2.5 lg:hidden">
                         <div class="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-600/20">
                             <i data-lucide="message-square-text" class="w-5 h-5"></i>
                         </div>
                         <span class="text-lg font-extrabold text-slate-900 font-display">ChatAndroid</span>
                     </div>
-                    <span id="backend-status-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Connecting...</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="retryConnection()" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
+                            Retry
+                        </button>
+                        <span id="backend-status-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Connecting...</span>
+                    </div>
                 </div>
 
                 <div class="w-full max-w-md mx-auto my-auto py-8">
@@ -746,44 +754,85 @@
         };
 
         /**
-         * JSONP Request Helper (avoids cross-origin fetch CORS blocks with Apps Script)
+         * Try fetch() first (handles redirects cleanly in modern browsers), then fall back to JSONP
          */
-        function jsonpRequest(paramsObj) {
-            return new Promise((resolve, reject) => {
-                const cbName = 'ca_cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
-                const script = document.createElement('script');
-                const query = new URLSearchParams({ ...paramsObj, callback: cbName }).toString();
-                const sep = SCRIPT_URL.includes('?') ? '&' : '?';
+        function buildQueryUrl(paramsObj) {
+            const clean = {};
+            Object.keys(paramsObj || {}).forEach(key => {
+                if (paramsObj[key] !== undefined && paramsObj[key] !== null) {
+                    clean[key] = String(paramsObj[key]);
+                }
+            });
+            clean._t = String(Date.now());
+            const sep = SCRIPT_URL.includes('?') ? '&' : '?';
+            return SCRIPT_URL + sep + new URLSearchParams(clean).toString();
+        }
 
-                const timer = setTimeout(() => {
-                    cleanup();
-                    reject(new Error('Request timed out contacting Google Apps Script.'));
-                }, 15000);
+        function jsonpRequest(paramsObj, timeoutMs = 20000) {
+            return new Promise((resolve, reject) => {
+                const cbName = 'ca_cb_' + Date.now() + '_' + Math.floor(Math.random() * 1000000);
+                const script = document.createElement('script');
+                const url = buildQueryUrl({ ...paramsObj, callback: cbName });
+                let settled = false;
 
                 function cleanup() {
                     clearTimeout(timer);
-                    delete window[cbName];
-                    if (script.parentNode) script.parentNode.removeChild(script);
+                    try { delete window[cbName]; } catch (_e) { window[cbName] = undefined; }
+                    if (script.parentNode) {
+                        script.parentNode.removeChild(script);
+                    }
                 }
 
+                const timer = setTimeout(() => {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    reject(new Error('Timed out waiting for Google Apps Script.'));
+                }, timeoutMs);
+
                 window[cbName] = (data) => {
+                    if (settled) return;
+                    settled = true;
                     cleanup();
                     resolve(data);
                 };
 
                 script.onerror = () => {
+                    if (settled) return;
+                    settled = true;
                     cleanup();
-                    reject(new Error('Could not load Apps Script endpoint. Check deployment access ("Anyone") and New version.'));
+                    reject(new Error('Network/script block reaching Google Apps Script on this device.'));
                 };
 
-                script.src = SCRIPT_URL + sep + query;
-                document.body.appendChild(script);
+                script.async = true;
+                script.src = url;
+                (document.body || document.documentElement).appendChild(script);
             });
         }
 
-        async function apiCall(payload) {
+        async function fetchGetJson(paramsObj, timeoutMs = 15000) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                const resp = await fetch(buildQueryUrl(paramsObj), {
+                    method: 'GET',
+                    redirect: 'follow',
+                    cache: 'no-store',
+                    signal: controller.signal
+                });
+                if (!resp.ok) {
+                    throw new Error('HTTP ' + resp.status);
+                }
+                const text = await resp.text();
+                return JSON.parse(text);
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        async function apiCall(payload, retries = 1) {
             if (!SCRIPT_URL || SCRIPT_URL.includes('PASTE_YOUR_WEB_APP_URL_HERE')) {
-                throw new Error('Please paste your Google Apps Script Web App URL into SCRIPT_URL inside index.html.');
+                throw new Error('Please set SCRIPT_URL in index.html.');
             }
 
             const flatParams = {};
@@ -792,17 +841,34 @@
                 flatParams[k] = typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '');
             });
 
-            const data = await jsonpRequest(flatParams);
+            let lastError;
+            for (let attempt = 0; attempt <= retries; attempt++) {
+                let data = null;
+                try {
+                    data = await fetchGetJson(flatParams);
+                } catch (_fetchErr) {
+                    data = await jsonpRequest(flatParams);
+                }
 
-            if (!data || !data.ok) {
-                throw new Error((data && data.error) || 'Server error');
+                try {
+                    if (!data || !data.ok) {
+                        throw new Error((data && data.error) || 'Server returned an error.');
+                    }
+                    if (data.state) {
+                        applyCloudSnapshot(data.state);
+                    } else if (data.users || data.rooms) {
+                        applyCloudSnapshot(data);
+                    }
+                    return data;
+                } catch (err) {
+                    lastError = err;
+                    if (attempt < retries) {
+                        await new Promise(r => setTimeout(r, 800));
+                    }
+                }
             }
-            if (data.state) {
-                applyCloudSnapshot(data.state);
-            } else if (data.users || data.rooms) {
-                applyCloudSnapshot(data);
-            }
-            return data;
+
+            throw lastError || new Error('Connection failed.');
         }
 
         function applyCloudSnapshot(snap) {
@@ -850,6 +916,22 @@
             const div = document.createElement('div');
             div.textContent = String(str ?? '');
             return div.innerHTML;
+        }
+
+        async function retryConnection() {
+            const badge = document.getElementById('backend-status-badge');
+            badge.textContent = 'Connecting...';
+            badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
+            try {
+                await apiCall({ action: 'sync' }, 1);
+                badge.textContent = 'Cloud Synced';
+                badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+                showToast('Connected to Google Apps Script.', 'success');
+            } catch (err) {
+                badge.textContent = 'Setup Needed';
+                badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800';
+                showToast(err.message, 'error');
+            }
         }
 
         /**
@@ -978,14 +1060,14 @@
                         action: 'heartbeat',
                         username: state.currentUser.username,
                         leaving: false
-                    });
+                    }, 0);
                     refreshUIWithLatestSnapshot();
                 } catch (_err) {
-                    // Silent retry on temporary network hiccup
+                    // Keep trying on next tick
                 } finally {
                     state.isSyncing = false;
                 }
-            }, 2500);
+            }, 3500);
         }
 
         function stopCloudPollLoop() {
@@ -1049,7 +1131,7 @@
 
         function handleSignOut(silent = false) {
             if (state.currentUser) {
-                apiCall({ action: 'heartbeat', username: state.currentUser.username, leaving: true }).catch(() => {});
+                apiCall({ action: 'heartbeat', username: state.currentUser.username, leaving: true }, 0).catch(() => {});
             }
             stopCloudPollLoop();
             state.currentUser = null;
@@ -1971,7 +2053,7 @@
                 action: 'update_bg',
                 username: state.currentUser.username,
                 bgStyle: styleStr
-            }).catch(() => {});
+            }, 0).catch(() => {});
         }
 
         function applyBackgroundStyle(styleStr) {
@@ -2011,17 +2093,7 @@
             if (window.lucide && typeof window.lucide.createIcons === 'function') {
                 window.lucide.createIcons();
             }
-            const badge = document.getElementById('backend-status-badge');
-
-            try {
-                await apiCall({ action: 'sync' });
-                badge.textContent = 'Cloud Synced';
-                badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
-            } catch (err) {
-                badge.textContent = 'Setup Needed';
-                badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800';
-                showToast(err.message, 'error');
-            }
+            await retryConnection();
         });
     </script>
 </body>
