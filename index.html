@@ -96,7 +96,7 @@
 
                 <div class="flex items-center justify-between text-xs text-emerald-200/80 relative z-10 pt-6 border-t border-white/10">
                     <span>Express + Turso Cloud Engine</span>
-                    <span>v4.0 Multi-Device Edition</span>
+                    <span>v4.1 Multi-Device Edition</span>
                 </div>
             </div>
 
@@ -515,8 +515,8 @@
                                 <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
                                 <span>SYSTEM ADMINISTRATOR</span>
                             </div>
-                            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">User & Room Directory</h2>
-                            <p class="text-sm text-slate-500 mt-1">View all registered users across all devices, check live status, and manage accounts.</p>
+                            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Admin Control Center</h2>
+                            <p class="text-sm text-slate-500 mt-1">All admin actions require ADMIN password confirmation before running.</p>
                         </div>
 
                         <div class="relative w-full sm:w-72">
@@ -554,6 +554,66 @@
                                 <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Active Rooms</p>
                                 <p id="admin-stat-total-rooms" class="text-2xl font-extrabold text-slate-900">0</p>
                             </div>
+                        </div>
+                    </div>
+
+                    <!-- Admin Quick Action Cards: Create User, Create Room, Timed Ban -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                        <!-- Create User -->
+                        <div class="bg-white/95 rounded-3xl p-5 border border-slate-200/80 shadow-sm">
+                            <h3 class="text-sm font-extrabold text-slate-900 mb-3 flex items-center gap-2">
+                                <i data-lucide="user-plus" class="w-4 h-4 text-emerald-600"></i>
+                                <span>Create User</span>
+                            </h3>
+                            <form onsubmit="handleAdminCreateUser(event)" class="space-y-2.5">
+                                <input type="text" id="admin-new-username" required minlength="3" maxlength="20" placeholder="New username"
+                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <input type="password" id="admin-new-password" required minlength="4" placeholder="New password (min 4 chars)"
+                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <button type="submit" class="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors">
+                                    Create User (Requires Password)
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- Create Room -->
+                        <div class="bg-white/95 rounded-3xl p-5 border border-slate-200/80 shadow-sm">
+                            <h3 class="text-sm font-extrabold text-slate-900 mb-3 flex items-center gap-2">
+                                <i data-lucide="plus-square" class="w-4 h-4 text-indigo-600"></i>
+                                <span>Create Room</span>
+                            </h3>
+                            <form onsubmit="handleAdminCreateRoom(event)" class="space-y-2.5">
+                                <input type="text" id="admin-new-room-name" required maxlength="32" placeholder="Room name"
+                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <input type="text" id="admin-new-room-desc" maxlength="70" placeholder="Room description (optional)"
+                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <button type="submit" class="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors">
+                                    Create Room (Requires Password)
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- Timed Ban -->
+                        <div class="bg-white/95 rounded-3xl p-5 border border-slate-200/80 shadow-sm">
+                            <h3 class="text-sm font-extrabold text-slate-900 mb-3 flex items-center gap-2">
+                                <i data-lucide="clock-alert" class="w-4 h-4 text-rose-600"></i>
+                                <span>Timed Room Ban</span>
+                            </h3>
+                            <form onsubmit="handleAdminTimedBan(event)" class="space-y-2.5">
+                                <select id="admin-ban-user" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                    <option value="">Select user...</option>
+                                </select>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <select id="admin-ban-room" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                        <option value="">Select room...</option>
+                                    </select>
+                                    <input type="number" id="admin-ban-minutes" required min="1" max="43200" value="15" placeholder="Minutes"
+                                        class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <button type="submit" class="w-full py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors">
+                                    Apply Timed Ban (Requires Password)
+                                </button>
+                            </form>
                         </div>
                     </div>
 
@@ -708,6 +768,61 @@
             </div>
         </div>
 
+        <!-- ADMIN PASSWORD CONFIRMATION MODAL -->
+        <div id="modal-admin-password" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 fade-in">
+            <div class="bg-white rounded-3xl w-full max-w-sm p-6 shadow-2xl border border-slate-100">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="lock" class="w-4 h-4 text-amber-600"></i>
+                        <span>Admin Password Required</span>
+                    </h3>
+                    <button type="button" onclick="cancelAdminPasswordModal()" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <p id="admin-password-prompt-desc" class="text-xs text-slate-500 mb-3">
+                    Enter the ADMIN password to authorize this action.
+                </p>
+                <form onsubmit="submitAdminPasswordModal(event)" class="space-y-3">
+                    <input type="password" id="admin-confirm-password-input" required placeholder="Enter ADMIN password"
+                        class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    <div class="grid grid-cols-2 gap-2 pt-1">
+                        <button type="button" onclick="cancelAdminPasswordModal()" class="py-2.5 px-4 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">Cancel</button>
+                        <button type="submit" class="py-2.5 px-4 rounded-xl text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white">Authorize</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- ADMIN CHANGE USER PASSWORD MODAL -->
+        <div id="modal-admin-change-pass" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 fade-in">
+            <div class="bg-white rounded-3xl w-full max-w-sm p-6 shadow-2xl border border-slate-100">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 id="admin-change-pass-title" class="text-base font-extrabold text-slate-900">Change Password</h3>
+                    <button type="button" onclick="closeModal('modal-admin-change-pass')" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <form onsubmit="handleAdminChangePasswordSubmit(event)" class="space-y-3">
+                    <input type="hidden" id="admin-change-pass-target">
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">New Password</label>
+                        <input type="password" id="admin-new-user-password" required minlength="4" placeholder="Enter new password"
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Confirm ADMIN Password</label>
+                        <input type="password" id="admin-change-pass-auth" required placeholder="Enter ADMIN password"
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 pt-1">
+                        <button type="button" onclick="closeModal('modal-admin-change-pass')" class="py-2.5 px-4 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">Cancel</button>
+                        <button type="submit" class="py-2.5 px-4 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">Save Password</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
     </div>
 
     <script>
@@ -739,6 +854,8 @@
             activeRoomId: null,
             selectedSignupColor: 'bg-emerald-600',
             pendingDeleteRoomId: null,
+            pendingDeleteFromAdmin: false,
+            pendingAdminActionResolver: null,
             showAdminPasswords: false,
             lastRenderedMsgFingerprint: '',
             lastRenderedPeopleFingerprint: '',
@@ -800,6 +917,9 @@
         }
 
         function isUserLiveOnline(username) {
+            if (state.currentUser && state.currentUser.username === username) {
+                return true;
+            }
             const lastSeen = state.cloudPresence[username];
             const estimatedServerNow = Date.now() + state.serverTimeOffset;
             return typeof lastSeen === 'number' && (estimatedServerNow - lastSeen) < 15000;
@@ -807,6 +927,34 @@
 
         function getOnlineMembersForRoom(room) {
             return room.members.filter(m => isUserLiveOnline(m));
+        }
+
+        function requestAdminPassword(actionLabel = 'this admin action') {
+            return new Promise((resolve) => {
+                state.pendingAdminActionResolver = resolve;
+                document.getElementById('admin-password-prompt-desc').textContent =
+                    `Enter the ADMIN password first to authorize ${actionLabel}.`;
+                const input = document.getElementById('admin-confirm-password-input');
+                input.value = '';
+                openModal('modal-admin-password');
+                setTimeout(() => input.focus(), 50);
+            });
+        }
+
+        function submitAdminPasswordModal(e) {
+            e.preventDefault();
+            const pwd = document.getElementById('admin-confirm-password-input').value;
+            const resolver = state.pendingAdminActionResolver;
+            state.pendingAdminActionResolver = null;
+            closeModal('modal-admin-password');
+            if (resolver) resolver(pwd || null);
+        }
+
+        function cancelAdminPasswordModal() {
+            const resolver = state.pendingAdminActionResolver;
+            state.pendingAdminActionResolver = null;
+            closeModal('modal-admin-password');
+            if (resolver) resolver(null);
         }
 
         function showToast(message, type = 'info') {
@@ -942,6 +1090,7 @@
 
         function loginUser(user) {
             state.currentUser = user;
+            state.cloudPresence[user.username] = Date.now() + state.serverTimeOffset;
             state.lastRenderedMsgFingerprint = '';
             state.lastRenderedPeopleFingerprint = '';
             state.lastRenderedRoomsFingerprint = '';
@@ -1028,7 +1177,7 @@
                     document.getElementById('stage-active-room').classList.add('hidden');
                     document.getElementById('stage-empty-state').classList.remove('hidden');
                     exitRoomMobile();
-                    showToast(`You were kicked from "${activeRoom.name}".`, 'error');
+                    showToast(`You were removed from "${activeRoom.name}".`, 'error');
                 } else {
                     state.unreadCounts[activeRoom.id] = 0;
                     renderActiveRoom(true);
@@ -1213,7 +1362,7 @@
 
         /**
          * =====================================================================
-         * ADMIN PANEL WORKSPACE
+         * ADMIN PANEL WORKSPACE (ALL ACTIONS REQUIRE PASSWORD FIRST)
          * =====================================================================
          */
         function toggleAdminPasswords() {
@@ -1225,11 +1374,32 @@
             renderAdminPanel();
         }
 
+        function syncAdminSelects() {
+            const userSelect = document.getElementById('admin-ban-user');
+            const roomSelect = document.getElementById('admin-ban-room');
+            if (!userSelect || !roomSelect) return;
+
+            const prevUser = userSelect.value;
+            const prevRoom = roomSelect.value;
+
+            userSelect.innerHTML = `<option value="">Select user...</option>` + state.cloudUsers
+                .map(u => `<option value="${escapeHTML(u.username)}">@${escapeHTML(u.username)}</option>`)
+                .join('');
+            if (prevUser) userSelect.value = prevUser;
+
+            roomSelect.innerHTML = `<option value="">Select room...</option>` + state.cloudRooms
+                .map(r => `<option value="${escapeHTML(r.id)}">${escapeHTML(r.name)} (${escapeHTML(r.code)})</option>`)
+                .join('');
+            if (prevRoom) roomSelect.value = prevRoom;
+        }
+
         function renderAdminPanel() {
             if (!isAdminUser()) return;
             const users = state.cloudUsers;
             const rooms = state.cloudRooms;
             const search = (document.getElementById('admin-user-search')?.value || '').trim().toLowerCase();
+
+            syncAdminSelects();
 
             const allUserRecords = [
                 {
@@ -1300,9 +1470,14 @@
                                 ${u.isBuiltinAdmin ? `
                                     <span class="text-xs text-slate-400 font-medium">Protected</span>
                                 ` : `
-                                    <button type="button" data-delete-user="${escapeHTML(u.username)}" onclick="adminDeleteUser(this.dataset.deleteUser)" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-xs font-semibold transition-colors">
-                                        Delete User
-                                    </button>
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <button type="button" data-pass-user="${escapeHTML(u.username)}" onclick="openAdminChangePasswordModal(this.dataset.passUser)" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-600 text-amber-800 hover:text-white text-xs font-semibold transition-colors">
+                                            Change Password
+                                        </button>
+                                        <button type="button" data-delete-user="${escapeHTML(u.username)}" onclick="adminDeleteUser(this.dataset.deleteUser)" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-xs font-semibold transition-colors">
+                                            Delete User
+                                        </button>
+                                    </div>
                                 `}
                             </td>
                         </tr>
@@ -1323,7 +1498,7 @@
                             </div>
                             <p class="text-xs text-slate-500 mt-1">Owner: <strong>@${escapeHTML(r.owner)}</strong> • ${r.members.length} members • ${r.messages.length} msgs</p>
                         </div>
-                        <button type="button" data-room-id="${escapeHTML(r.id)}" data-room-name="${escapeHTML(r.name)}" onclick="promptDeleteRoom(this.dataset.roomId, this.dataset.roomName)" class="p-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white transition-colors" title="Delete Room">
+                        <button type="button" data-room-id="${escapeHTML(r.id)}" data-room-name="${escapeHTML(r.name)}" onclick="promptDeleteRoom(this.dataset.roomId, this.dataset.roomName, true)" class="p-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white transition-colors" title="Delete Room (Admin)">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>
                         </button>
                     </div>
@@ -1333,13 +1508,138 @@
             lucide.createIcons();
         }
 
+        function openAdminChangePasswordModal(targetUsername) {
+            if (!isAdminUser() || !targetUsername) return;
+            document.getElementById('admin-change-pass-target').value = targetUsername;
+            document.getElementById('admin-change-pass-title').textContent = `Change Password (@${targetUsername})`;
+            document.getElementById('admin-new-user-password').value = '';
+            document.getElementById('admin-change-pass-auth').value = '';
+            openModal('modal-admin-change-pass');
+        }
+
+        async function handleAdminChangePasswordSubmit(e) {
+            e.preventDefault();
+            if (!isAdminUser()) return;
+            const targetUsername = document.getElementById('admin-change-pass-target').value;
+            const newPassword = document.getElementById('admin-new-user-password').value;
+            const adminPassword = document.getElementById('admin-change-pass-auth').value;
+
+            if (!adminPassword) {
+                showToast('ADMIN password is required first.', 'error');
+                return;
+            }
+
+            try {
+                await apiCall({
+                    action: 'admin_change_password',
+                    requester: ADMIN_CREDENTIALS.username,
+                    adminPassword: adminPassword,
+                    targetUsername: targetUsername,
+                    newPassword: newPassword
+                });
+                closeModal('modal-admin-change-pass');
+                renderAdminPanel();
+                showToast(`Updated password for @${targetUsername}.`, 'success');
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
+        async function handleAdminCreateUser(e) {
+            e.preventDefault();
+            if (!isAdminUser()) return;
+            const username = document.getElementById('admin-new-username').value.trim().toLowerCase();
+            const password = document.getElementById('admin-new-password').value;
+
+            const adminPassword = await requestAdminPassword(`creating user @${username}`);
+            if (!adminPassword) return;
+
+            try {
+                await apiCall({
+                    action: 'admin_create_user',
+                    requester: ADMIN_CREDENTIALS.username,
+                    adminPassword: adminPassword,
+                    username: username,
+                    password: password,
+                    color: 'bg-emerald-600'
+                });
+                e.target.reset();
+                renderAdminPanel();
+                showToast(`Created user @${username}.`, 'success');
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
+        async function handleAdminCreateRoom(e) {
+            e.preventDefault();
+            if (!isAdminUser()) return;
+            const name = document.getElementById('admin-new-room-name').value.trim();
+            const description = document.getElementById('admin-new-room-desc').value.trim();
+
+            const adminPassword = await requestAdminPassword(`creating room "${name}"`);
+            if (!adminPassword) return;
+
+            try {
+                await apiCall({
+                    action: 'create_room',
+                    owner: ADMIN_CREDENTIALS.username,
+                    adminPassword: adminPassword,
+                    name: name,
+                    description: description,
+                    isPublic: true
+                });
+                e.target.reset();
+                renderAdminPanel();
+                showToast(`Created room "${name}".`, 'success');
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
+        async function handleAdminTimedBan(e) {
+            e.preventDefault();
+            if (!isAdminUser()) return;
+            const targetUsername = document.getElementById('admin-ban-user').value;
+            const roomId = document.getElementById('admin-ban-room').value;
+            const durationMinutes = Number(document.getElementById('admin-ban-minutes').value);
+
+            if (!targetUsername || !roomId || !durationMinutes || durationMinutes <= 0) {
+                showToast('Select a user, a room, and a valid ban duration in minutes.', 'error');
+                return;
+            }
+
+            const adminPassword = await requestAdminPassword(`banning @${targetUsername} for ${durationMinutes} min`);
+            if (!adminPassword) return;
+
+            try {
+                await apiCall({
+                    action: 'admin_timed_ban',
+                    requester: ADMIN_CREDENTIALS.username,
+                    adminPassword: adminPassword,
+                    roomId: roomId,
+                    targetUsername: targetUsername,
+                    durationMinutes: durationMinutes
+                });
+                renderAdminPanel();
+                renderRoomsLists();
+                showToast(`Banned @${targetUsername} for ${durationMinutes} minute(s).`, 'success');
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
         async function adminDeleteUser(targetUsername) {
             if (!isAdminUser() || !targetUsername || targetUsername === ADMIN_CREDENTIALS.username) return;
+            const adminPassword = await requestAdminPassword(`deleting user @${targetUsername}`);
+            if (!adminPassword) return;
+
             try {
                 await apiCall({
                     action: 'delete_account',
                     targetUsername: targetUsername,
-                    requester: ADMIN_CREDENTIALS.username
+                    requester: ADMIN_CREDENTIALS.username,
+                    adminPassword: adminPassword
                 });
                 renderAdminPanel();
                 showToast(`Deleted user @${targetUsername}.`, 'info');
@@ -1350,7 +1650,7 @@
 
         /**
          * =====================================================================
-         * ROOMS SIDEBAR: LIST, CREATE, JOIN, LEAVE, DELETE
+         * ROOMS SIDEBAR: LIST, CREATE, JOIN, REMOVE FROM JOINED, DELETE (OWNER/ADMIN)
          * =====================================================================
          */
         function renderRoomsLists(skipIfUnchanged = false) {
@@ -1439,11 +1739,11 @@
 
                             <div class="flex items-center gap-1 shrink-0">
                                 ${isOwner ? `
-                                    <button type="button" data-room-id="${escapeHTML(room.id)}" data-room-name="${escapeHTML(room.name)}" onclick="promptDeleteRoom(this.dataset.roomId, this.dataset.roomName)" class="p-2 rounded-xl text-slate-400 hover:bg-rose-100 hover:text-rose-600 transition-colors" title="Delete Room">
+                                    <button type="button" data-room-id="${escapeHTML(room.id)}" data-room-name="${escapeHTML(room.name)}" onclick="promptDeleteRoom(this.dataset.roomId, this.dataset.roomName, false)" class="p-2 rounded-xl text-slate-400 hover:bg-rose-100 hover:text-rose-600 transition-colors" title="Delete Room">
                                         <i data-lucide="trash-2" class="w-4 h-4"></i>
                                     </button>
                                 ` : `
-                                    <button type="button" data-room-id="${escapeHTML(room.id)}" onclick="leaveRoom(this.dataset.roomId)" class="p-2 rounded-xl text-slate-400 hover:bg-slate-200 hover:text-slate-700 transition-colors" title="Leave Room">
+                                    <button type="button" data-room-id="${escapeHTML(room.id)}" onclick="leaveRoom(this.dataset.roomId)" class="p-2 rounded-xl text-slate-400 hover:bg-slate-200 hover:text-slate-700 transition-colors" title="Remove from Joined Rooms">
                                         <i data-lucide="log-out" class="w-4 h-4"></i>
                                     </button>
                                 `}
@@ -1490,10 +1790,17 @@
             const isPublic = document.getElementById('new-room-public').checked;
             if (!name) return;
 
+            let adminPassword = null;
+            if (isAdminUser()) {
+                adminPassword = await requestAdminPassword(`creating room "${name}"`);
+                if (!adminPassword) return;
+            }
+
             try {
                 const res = await apiCall({
                     action: 'create_room',
                     owner: state.currentUser.username,
+                    adminPassword: adminPassword,
                     name: name,
                     description: desc,
                     isPublic: isPublic
@@ -1551,14 +1858,27 @@
                     document.getElementById('stage-empty-state').classList.remove('hidden');
                 }
                 renderRoomsLists();
-                showToast('Left room.', 'info');
+                showToast('Removed room from your joined rooms.', 'info');
             } catch (err) {
                 showToast(err.message, 'error');
             }
         }
 
-        function promptDeleteRoom(roomId, roomName) {
+        function promptDeleteRoom(roomId, roomName, fromAdminPanel = false) {
+            const room = state.cloudRooms.find(r => r.id === roomId);
+            if (!room) return;
+
+            const username = state.currentUser.username;
+            const isOwner = room.owner === username;
+            const isPanelAdmin = isAdminUser() && fromAdminPanel;
+
+            if (!isOwner && !isPanelAdmin) {
+                showToast('Only the room owner (or ADMIN in the Admin Panel) can delete this room.', 'error');
+                return;
+            }
+
             state.pendingDeleteRoomId = roomId;
+            state.pendingDeleteFromAdmin = isPanelAdmin;
             document.getElementById('delete-room-modal-text').textContent =
                 `Are you sure you want to permanently delete "${roomName}" and all its messages?`;
             openModal('modal-delete-room');
@@ -1567,19 +1887,30 @@
         function promptDeleteActiveRoom() {
             if (!state.activeRoomId) return;
             const room = state.cloudRooms.find(r => r.id === state.activeRoomId);
-            if (room) promptDeleteRoom(room.id, room.name);
+            if (room) promptDeleteRoom(room.id, room.name, false);
         }
 
         async function confirmDeleteRoom() {
             if (!state.pendingDeleteRoomId) return;
             const deletedId = state.pendingDeleteRoomId;
+            const fromAdminPanel = state.pendingDeleteFromAdmin;
+
+            let adminPassword = null;
+            if (fromAdminPanel) {
+                adminPassword = await requestAdminPassword('deleting this room');
+                if (!adminPassword) return;
+            }
+
             try {
                 await apiCall({
                     action: 'delete_room',
                     username: state.currentUser.username,
-                    roomId: deletedId
+                    roomId: deletedId,
+                    fromAdminPanel: fromAdminPanel,
+                    adminPassword: adminPassword
                 });
                 state.pendingDeleteRoomId = null;
+                state.pendingDeleteFromAdmin = false;
                 closeModal('modal-delete-room');
 
                 if (state.activeRoomId === deletedId) {
