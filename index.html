@@ -82,21 +82,21 @@
                                 <i data-lucide="shield-check" class="w-5 h-5"></i>
                             </div>
                             <h3 class="text-sm font-bold text-white">Room & Admin Controls</h3>
-                            <p class="text-xs text-emerald-100/80 mt-1">Kick or ban disruptive users, or log in as ADMIN to inspect all accounts.</p>
+                            <p class="text-xs text-emerald-100/80 mt-1">Kick or ban disruptive users, approve extra accounts, or log in as ADMIN.</p>
                         </div>
                         <div class="p-4 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm">
                             <div class="w-9 h-9 rounded-xl bg-lime-400/20 text-lime-300 flex items-center justify-center mb-3">
                                 <i data-lucide="database" class="w-5 h-5"></i>
                             </div>
                             <h3 class="text-sm font-bold text-white">Cross-Device Sync</h3>
-                            <p class="text-xs text-emerald-100/80 mt-1">Accounts, rooms, live status, and messages persist in Turso across devices.</p>
+                            <p class="text-xs text-emerald-100/80 mt-1">Accounts, rooms, live status, and messages persist across devices.</p>
                         </div>
                     </div>
                 </div>
 
                 <div class="flex items-center justify-between text-xs text-emerald-200/80 relative z-10 pt-6 border-t border-white/10">
                     <span>Express + Turso Cloud Engine</span>
-                    <span>v4.1 Multi-Device Edition</span>
+                    <span>v4.2 Multi-Device Edition</span>
                 </div>
             </div>
 
@@ -164,6 +164,14 @@
                     <!-- Create Account Form -->
                     <form id="form-signup" onsubmit="handleCreateAccount(event)" class="space-y-4 hidden">
                         <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5 ml-1">Full Name</label>
+                            <div class="relative">
+                                <i data-lucide="id-card" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                <input type="text" id="signup-name" required minlength="2" maxlength="60" placeholder="e.g. Jordan Taylor"
+                                    class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all">
+                            </div>
+                        </div>
+                        <div>
                             <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5 ml-1">Choose Username</label>
                             <div class="relative">
                                 <i data-lucide="at-sign" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
@@ -191,10 +199,21 @@
                             </div>
                         </div>
 
+                        <div id="signup-pending-banner" class="hidden p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1">
+                            <p class="font-bold flex items-center gap-1.5">
+                                <i data-lucide="clock" class="w-4 h-4 text-amber-600 shrink-0"></i>
+                                <span id="signup-pending-title">Pending Admin Approval</span>
+                            </p>
+                            <p id="signup-pending-desc" class="text-[11px] leading-relaxed text-amber-800"></p>
+                        </div>
+
                         <button type="submit" id="btn-signup-submit" class="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold rounded-2xl shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 mt-2">
                             <i data-lucide="user-plus" class="w-4 h-4"></i>
                             <span>Create Account & Enter</span>
                         </button>
+                        <p class="text-[11px] text-slate-400 text-center">
+                            Each person may have up to 2 accounts automatically; extra accounts require Admin approval.
+                        </p>
                     </form>
                 </div>
 
@@ -236,7 +255,8 @@
                         <!-- ADMIN ONLY TAB -->
                         <button type="button" id="rail-tab-admin" onclick="switchDashboardTab('admin')" class="hidden w-full flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-1 lg:gap-3.5 px-3 py-3 rounded-2xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-semibold transition-all">
                             <i data-lucide="shield-alert" class="w-5 h-5 text-amber-600 shrink-0"></i>
-                            <span class="text-[11px] lg:text-sm">Admin Panel</span>
+                            <span class="text-[11px] lg:text-sm flex-1 text-left">Admin Panel</span>
+                            <span id="rail-admin-pending-badge" class="hidden text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-500 text-white">0</span>
                         </button>
                     </nav>
                 </div>
@@ -444,6 +464,7 @@
                                     </div>
                                     <div class="min-w-0 flex-1">
                                         <h3 id="settings-username" class="text-xl font-extrabold text-slate-900 truncate">Username</h3>
+                                        <p id="settings-fullname" class="text-xs font-semibold text-slate-600 truncate"></p>
                                         <p id="settings-role-label" class="text-xs text-slate-500 mt-0.5">ChatAndroid Profile</p>
                                         <div class="flex flex-wrap items-center gap-2 mt-3">
                                             <span id="settings-owned-stat" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70">0 Owned</span>
@@ -521,13 +542,13 @@
 
                         <div class="relative w-full sm:w-72">
                             <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-                            <input type="text" id="admin-user-search" oninput="renderAdminPanel()" placeholder="Search users by username..."
+                            <input type="text" id="admin-user-search" oninput="renderAdminPanel()" placeholder="Search users by name or username..."
                                 class="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
                         </div>
                     </div>
 
                     <!-- KPI Summary Cards -->
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <div class="bg-white/95 rounded-3xl p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
                             <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
                                 <i data-lucide="users" class="w-6 h-6"></i>
@@ -555,6 +576,32 @@
                                 <p id="admin-stat-total-rooms" class="text-2xl font-extrabold text-slate-900">0</p>
                             </div>
                         </div>
+                        <div class="bg-white/95 rounded-3xl p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
+                            <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                                <i data-lucide="user-check" class="w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Pending Approvals</p>
+                                <p id="admin-stat-pending-requests" class="text-2xl font-extrabold text-amber-700">0</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pending Account Requests Queue -->
+                    <div class="bg-white/95 rounded-3xl border border-amber-200/90 shadow-sm overflow-hidden">
+                        <div class="px-6 py-4 bg-amber-50/60 border-b border-amber-200/70 flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
+                                    <i data-lucide="clock-alert" class="w-4 h-4"></i>
+                                </div>
+                                <div>
+                                    <h3 class="text-base font-extrabold text-slate-900">Pending Account Requests (Over 2-Account Limit)</h3>
+                                    <p class="text-xs text-slate-500">Review third-or-more account requests for the same person. Accept or deny with ADMIN password.</p>
+                                </div>
+                            </div>
+                            <span id="admin-pending-count-pill" class="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900">0 Pending</span>
+                        </div>
+                        <div id="admin-pending-requests-list" class="p-6 space-y-3"></div>
                     </div>
 
                     <!-- Admin Quick Action Cards: Create User, Create Room, Timed Ban -->
@@ -566,6 +613,8 @@
                                 <span>Create User</span>
                             </h3>
                             <form onsubmit="handleAdminCreateUser(event)" class="space-y-2.5">
+                                <input type="text" id="admin-new-fullname" required minlength="2" maxlength="60" placeholder="Full name (e.g. Jordan Taylor)"
+                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
                                 <input type="text" id="admin-new-username" required minlength="3" maxlength="20" placeholder="New username"
                                     class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
                                 <input type="password" id="admin-new-password" required minlength="4" placeholder="New password (min 4 chars)"
@@ -597,21 +646,34 @@
                         <div class="bg-white/95 rounded-3xl p-5 border border-slate-200/80 shadow-sm">
                             <h3 class="text-sm font-extrabold text-slate-900 mb-3 flex items-center gap-2">
                                 <i data-lucide="clock-alert" class="w-4 h-4 text-rose-600"></i>
-                                <span>Timed Room Ban</span>
+                                <span>Flexible Ban (Room or Account)</span>
                             </h3>
                             <form onsubmit="handleAdminTimedBan(event)" class="space-y-2.5">
+                                <div>
+                                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Ban Scope</label>
+                                    <select id="admin-ban-scope" onchange="handleAdminBanScopeChange()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                        <option value="room">Room Ban</option>
+                                        <option value="account">Whole Account Ban</option>
+                                    </select>
+                                </div>
                                 <select id="admin-ban-user" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
                                     <option value="">Select user...</option>
                                 </select>
-                                <div class="grid grid-cols-2 gap-2">
+                                <div id="admin-ban-room-wrap">
                                     <select id="admin-ban-room" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
                                         <option value="">Select room...</option>
                                     </select>
-                                    <input type="number" id="admin-ban-minutes" required min="1" max="43200" value="15" placeholder="Minutes"
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <input type="number" id="admin-ban-duration" required min="1" max="525600" value="15" placeholder="Duration"
                                         class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                    <select id="admin-ban-unit" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                        <option value="minutes">Minutes</option>
+                                        <option value="days">Days</option>
+                                    </select>
                                 </div>
                                 <button type="submit" class="w-full py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors">
-                                    Apply Timed Ban (Requires Password)
+                                    Apply Ban (Requires Password)
                                 </button>
                             </form>
                         </div>
@@ -630,10 +692,10 @@
                             <table class="w-full text-left border-collapse">
                                 <thead>
                                     <tr class="bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200/70">
-                                        <th class="py-3.5 px-6">User</th>
+                                        <th class="py-3.5 px-6">User & Full Name</th>
                                         <th class="py-3.5 px-4">Status</th>
                                         <th class="py-3.5 px-4">Password</th>
-                                        <th class="py-3.5 px-4">Rooms</th>
+                                        <th class="py-3.5 px-4">Person Accounts & Rooms</th>
                                         <th class="py-3.5 px-6 text-right">Actions</th>
                                     </tr>
                                 </thead>
@@ -668,7 +730,7 @@
                     <span class="text-xs">Settings</span>
                 </button>
 
-                <button type="button" id="mobile-nav-admin" onclick="switchDashboardTab('admin')" class="hidden flex flex-col items-center justify-center py-1 rounded-2xl text-slate-500 hover:text-slate-800 font-semibold transition-all">
+                <button type="button" id="mobile-nav-admin" onclick="switchDashboardTab('admin')" class="hidden flex-col items-center justify-center py-1 rounded-2xl text-slate-500 hover:text-slate-800 font-semibold transition-all relative">
                     <div id="mobile-pill-admin" class="px-5 py-1 rounded-full bg-transparent mb-1 transition-all">
                         <i data-lucide="shield-alert" class="w-5 h-5"></i>
                     </div>
@@ -832,9 +894,13 @@
          * =====================================================================
          */
         const API_BASE_URL = 'https://chatandroidbackend.onrender.com';
+        const MAX_ACCOUNTS_PER_PERSON = 2;
+        const LOCAL_FALLBACK_KEY = 'chatandroid_local_state_v1';
+        const DEVICE_TOKEN_KEY = 'chatandroid_device_token_v1';
 
         const ADMIN_CREDENTIALS = {
             username: 'ADMIN',
+            name: 'System Administrator',
             color: 'bg-slate-900',
             bgStyle: 'background: #f8fafc;'
         };
@@ -864,16 +930,667 @@
             seenMessages: {},
             pollInterval: null,
             isSyncing: false,
+            offlineMode: false,
             cloudUsers: [],
             cloudRooms: [],
+            cloudPendingRequests: [],
+            cloudDeniedRequests: [],
             cloudPresence: {},
             serverTimeOffset: 0
         };
 
-        async function apiCall(payload, timeoutMs = 15000) {
+        function normalizePersonName(name) {
+            return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        }
+
+        function getEffectiveNow() {
+            return Date.now();
+        }
+
+        function formatRemainingDuration(expiresAt, nowMs = getEffectiveNow()) {
+            const diffMs = Math.max(0, Number(expiresAt || 0) - nowMs);
+            if (diffMs <= 0) return 'expired';
+            const totalSeconds = Math.ceil(diffMs / 1000);
+            if (totalSeconds < 60) return `${totalSeconds}s`;
+            const totalMinutes = Math.floor(totalSeconds / 60);
+            const days = Math.floor(totalMinutes / 1440);
+            const hours = Math.floor((totalMinutes % 1440) / 60);
+            const mins = totalMinutes % 60;
+            const parts = [];
+            if (days > 0) parts.push(`${days}d`);
+            if (hours > 0) parts.push(`${hours}h`);
+            if (mins > 0 || parts.length === 0) parts.push(`${mins}m`);
+            return parts.join(' ');
+        }
+
+        function pruneExpiredBans(nowMs = getEffectiveNow()) {
+            let changed = false;
+
+            if (Array.isArray(state.cloudUsers)) {
+                state.cloudUsers.forEach(u => {
+                    if (u && u.bannedUntil && Number(u.bannedUntil) <= nowMs) {
+                        u.bannedUntil = null;
+                        u.banReason = '';
+                        changed = true;
+                    }
+                });
+            }
+
+            if (Array.isArray(state.cloudRooms)) {
+                state.cloudRooms.forEach(room => {
+                    if (!room) return;
+                    room.timedBans = room.timedBans && typeof room.timedBans === 'object' ? room.timedBans : {};
+                    room.banned = Array.isArray(room.banned) ? room.banned : [];
+
+                    Object.keys(room.timedBans).forEach(user => {
+                        const exp = Number(room.timedBans[user] || 0);
+                        if (exp > 0 && exp <= nowMs) {
+                            delete room.timedBans[user];
+                            room.banned = room.banned.filter(b => getBanUsername(b) !== user);
+                            changed = true;
+                        }
+                    });
+
+                    const normalizedBanned = [];
+                    room.banned.forEach(entry => {
+                        const bUser = getBanUsername(entry);
+                    const bExp = getBanExpiresAt(entry, room);
+                    if (!bUser) return;
+                    if (bExp && Number(bExp) <= nowMs) {
+                        delete room.timedBans[bUser];
+                        changed = true;
+                        return;
+                    }
+                    const existingIdx = normalizedBanned.findIndex(x => getBanUsername(x) === bUser);
+                    const normalizedEntry = bExp ? { username: bUser, expiresAt: Number(bExp) } : bUser;
+                    if (existingIdx === -1) {
+                        normalizedBanned.push(normalizedEntry);
+                    } else if (bExp && (!getBanExpiresAt(normalizedBanned[existingIdx], room) || Number(bExp) > Number(getBanExpiresAt(normalizedBanned[existingIdx], room)))) {
+                        normalizedBanned[existingIdx] = normalizedEntry;
+                    }
+                    });
+                    room.banned = normalizedBanned;
+                });
+            }
+
+            return changed;
+        }
+
+        function getBanUsername(entry) {
+            if (!entry) return '';
+            if (typeof entry === 'string') return entry;
+            return String(entry.username || '');
+        }
+
+        function getBanExpiresAt(entry, room = null) {
+            const uname = getBanUsername(entry);
+            if (entry && typeof entry === 'object' && entry.expiresAt) {
+                return Number(entry.expiresAt);
+            }
+            if (room && room.timedBans && uname && room.timedBans[uname]) {
+                return Number(room.timedBans[uname]);
+            }
+            return null;
+        }
+
+        function getActiveRoomBan(room, username, nowMs = getEffectiveNow()) {
+            if (!room || !username) return null;
+            pruneExpiredBans(nowMs);
+            const bannedArr = Array.isArray(room.banned) ? room.banned : [];
+            const found = bannedArr.find(entry => getBanUsername(entry) === username);
+            if (found) {
+                const exp = getBanExpiresAt(found, room);
+                if (!exp || exp > nowMs) {
+                    return { username, expiresAt: exp };
+                }
+            }
+            const timedExp = room.timedBans && room.timedBans[username] ? Number(room.timedBans[username]) : null;
+            if (timedExp && timedExp > nowMs) {
+                return { username, expiresAt: timedExp };
+            }
+            return null;
+        }
+
+        function getActiveAccountBan(username, nowMs = getEffectiveNow()) {
+            if (!username || username === ADMIN_CREDENTIALS.username) return null;
+            pruneExpiredBans(nowMs);
+            const user = state.cloudUsers.find(u => u.username === username);
+            if (!user) return null;
+            const exp = Number(user.bannedUntil || 0);
+            if (exp > nowMs) {
+                return {
+                    username,
+                    expiresAt: exp,
+                    reason: user.banReason || 'Banned by administrator'
+                };
+            }
+            if (user.bannedUntil) {
+                user.bannedUntil = null;
+                user.banReason = '';
+            }
+            return null;
+        }
+
+        function getOrCreateDeviceToken() {
+            try {
+                let token = localStorage.getItem(DEVICE_TOKEN_KEY);
+                if (!token) {
+                    token = 'dev_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+                    localStorage.setItem(DEVICE_TOKEN_KEY, token);
+                }
+                return token;
+            } catch (_e) {
+                return 'dev_ephemeral';
+            }
+        }
+
+        function getPersonAccountCount(normalizedName, deviceToken = null) {
+            const norm = normalizePersonName(normalizedName);
+            const matches = state.cloudUsers.filter(u => {
+                if (u.username === ADMIN_CREDENTIALS.username) return false;
+                const uNorm = normalizePersonName(u.normalizedName || u.name || '');
+                if (norm && uNorm === norm) return true;
+                if (deviceToken && u.deviceToken && u.deviceToken === deviceToken) return true;
+                return false;
+            });
+            return matches.length;
+        }
+
+        function loadLocalStore() {
+            try {
+                const raw = localStorage.getItem(LOCAL_FALLBACK_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    return {
+                        users: Array.isArray(parsed.users) ? parsed.users : [],
+                        rooms: Array.isArray(parsed.rooms) ? parsed.rooms : [],
+                        pendingRequests: Array.isArray(parsed.pendingRequests) ? parsed.pendingRequests : [],
+                        deniedRequests: Array.isArray(parsed.deniedRequests) ? parsed.deniedRequests : [],
+                        presence: parsed.presence && typeof parsed.presence === 'object' ? parsed.presence : {}
+                    };
+                }
+            } catch (_e) {}
+            return {
+                users: [],
+                rooms: [
+                    {
+                        id: 'room_general',
+                        name: 'General Lounge',
+                        code: 'GEN101',
+                        description: 'Welcome to ChatAndroid! Chat with everyone here.',
+                        isPublic: true,
+                        owner: 'ADMIN',
+                        members: [],
+                        banned: [],
+                        timedBans: {},
+                        messages: [
+                            {
+                                id: 'msg_welcome_1',
+                                sender: 'ADMIN',
+                                text: 'Welcome to General Lounge! Share your room invite code with friends.',
+                                timestamp: Date.now() - 60000,
+                                system: false
+                            }
+                        ]
+                    }
+                ],
+                pendingRequests: [],
+                deniedRequests: [],
+                presence: {}
+            };
+        }
+
+        function saveLocalStore() {
+            try {
+                localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify({
+                    users: state.cloudUsers,
+                    rooms: state.cloudRooms,
+                    pendingRequests: state.cloudPendingRequests,
+                    deniedRequests: state.cloudDeniedRequests,
+                    presence: state.cloudPresence
+                }));
+            } catch (_e) {}
+        }
+
+        function buildLocalSnapshot() {
+            return {
+                users: state.cloudUsers,
+                rooms: state.cloudRooms,
+                pendingRequests: state.cloudPendingRequests,
+                deniedRequests: state.cloudDeniedRequests,
+                presence: state.cloudPresence,
+                serverTime: Date.now()
+            };
+        }
+
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 6; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        function executeLocalAction(payload) {
+            if (!state.cloudUsers.length && !state.cloudRooms.length) {
+                const seed = loadLocalStore();
+                applyCloudSnapshot(seed);
+            }
+
+            const action = payload.action;
+            const now = Date.now();
+
+            if (action === 'sync') {
+                return { ok: true, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'heartbeat') {
+                if (payload.username) {
+                    if (payload.leaving) {
+                        delete state.cloudPresence[payload.username];
+                    } else {
+                        state.cloudPresence[payload.username] = now;
+                    }
+                }
+                saveLocalStore();
+                return { ok: true, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'signin') {
+                const rawUser = String(payload.username || '').trim();
+                const lowerUser = rawUser.toLowerCase();
+                const password = String(payload.password || '');
+
+                if (rawUser.toUpperCase() === ADMIN_CREDENTIALS.username) {
+                    if (password !== 'admin123' && password !== 'ADMIN') {
+                        throw new Error('Invalid ADMIN credentials. (Demo ADMIN password: admin123)');
+                    }
+                    const adminUser = {
+                        username: ADMIN_CREDENTIALS.username,
+                        name: ADMIN_CREDENTIALS.name,
+                        normalizedName: 'system administrator',
+                        color: ADMIN_CREDENTIALS.color,
+                        bgStyle: ADMIN_CREDENTIALS.bgStyle
+                    };
+                    state.cloudPresence[ADMIN_CREDENTIALS.username] = now;
+                    saveLocalStore();
+                    return { ok: true, user: adminUser, state: buildLocalSnapshot() };
+                }
+
+                const found = state.cloudUsers.find(u => u.username.toLowerCase() === lowerUser);
+                if (!found) {
+                    const pending = state.cloudPendingRequests.find(p => p.username.toLowerCase() === lowerUser);
+                    if (pending) {
+                        throw new Error(`Account @${pending.username} is awaiting Admin approval.`);
+                    }
+                    throw new Error('Invalid username or password.');
+                }
+                if (found.password !== password) {
+                    throw new Error('Invalid username or password.');
+                }
+                const acctBan = getActiveAccountBan(found.username, now);
+                if (acctBan) {
+                    throw new Error(`Your account is banned for ${formatRemainingDuration(acctBan.expiresAt, now)} (${acctBan.reason}).`);
+                }
+                state.cloudPresence[found.username] = now;
+                saveLocalStore();
+                return { ok: true, user: { ...found }, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'signup') {
+                const fullName = String(payload.name || '').trim().replace(/\s+/g, ' ');
+                const normalizedName = normalizePersonName(fullName);
+                const username = String(payload.username || '').trim().toLowerCase();
+                const password = String(payload.password || '');
+                const color = payload.color || 'bg-emerald-600';
+                const deviceToken = payload.deviceToken || getOrCreateDeviceToken();
+
+                if (!fullName || fullName.length < 2) {
+                    throw new Error('Please enter your full name.');
+                }
+                if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+                    throw new Error('Username must be 3-20 characters (letters, numbers, underscores).');
+                }
+                if (username === 'admin') {
+                    throw new Error('Username "admin" is reserved.');
+                }
+                if (password.length < 4) {
+                    throw new Error('Password must be at least 4 characters.');
+                }
+
+                const existingUser = state.cloudUsers.find(u => u.username.toLowerCase() === username);
+                if (existingUser) {
+                    throw new Error(`Username "@${username}" is already taken.`);
+                }
+
+                const existingPending = state.cloudPendingRequests.find(p => p.username.toLowerCase() === username);
+                if (existingPending) {
+                    throw new Error(`A pending request for "@${username}" is already waiting for Admin review.`);
+                }
+
+                const existingCount = getPersonAccountCount(normalizedName, null);
+                if (existingCount >= MAX_ACCOUNTS_PER_PERSON) {
+                    const reqObj = {
+                        id: 'req_' + now + '_' + Math.random().toString(36).slice(2, 6),
+                        name: fullName,
+                        normalizedName: normalizedName,
+                        username: username,
+                        password: password,
+                        color: color,
+                        deviceToken: deviceToken,
+                        existingAccountCount: existingCount,
+                        createdAt: now,
+                        status: 'pending'
+                    };
+                    state.cloudPendingRequests.unshift(reqObj);
+                    saveLocalStore();
+                    return {
+                        ok: true,
+                        pendingApproval: true,
+                        request: reqObj,
+                        existingAccountCount: existingCount,
+                        state: buildLocalSnapshot()
+                    };
+                }
+
+                const newUser = {
+                    username: username,
+                    name: fullName,
+                    normalizedName: normalizedName,
+                    password: password,
+                    color: color,
+                    deviceToken: deviceToken,
+                    bgStyle: BG_PRESETS[0].style,
+                    createdAt: now
+                };
+                state.cloudUsers.push(newUser);
+                state.cloudPresence[username] = now;
+                saveLocalStore();
+                return { ok: true, pendingApproval: false, user: { ...newUser }, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'admin_approve_request' || action === 'admin_deny_request') {
+                if (!payload.adminPassword) {
+                    throw new Error('ADMIN password is required.');
+                }
+                const reqId = payload.requestId;
+                const idx = state.cloudPendingRequests.findIndex(r => r.id === reqId);
+                if (idx === -1) {
+                    throw new Error('Pending request not found.');
+                }
+                const reqItem = state.cloudPendingRequests[idx];
+                state.cloudPendingRequests.splice(idx, 1);
+
+                if (action === 'admin_approve_request') {
+                    const alreadyExists = state.cloudUsers.some(u => u.username.toLowerCase() === reqItem.username.toLowerCase());
+                    if (alreadyExists) {
+                        throw new Error(`Username "@${reqItem.username}" already exists.`);
+                    }
+                    state.cloudUsers.push({
+                        username: reqItem.username,
+                        name: reqItem.name,
+                        normalizedName: reqItem.normalizedName || normalizePersonName(reqItem.name),
+                        password: reqItem.password,
+                        color: reqItem.color || 'bg-emerald-600',
+                        deviceToken: reqItem.deviceToken || '',
+                        bgStyle: BG_PRESETS[0].style,
+                        approvedByAdmin: true,
+                        createdAt: now
+                    });
+                } else {
+                    state.cloudDeniedRequests.unshift({
+                        ...reqItem,
+                        status: 'denied',
+                        decidedAt: now
+                    });
+                    state.cloudDeniedRequests = state.cloudDeniedRequests.slice(0, 25);
+                }
+                saveLocalStore();
+                return { ok: true, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'admin_create_user') {
+                const fullName = String(payload.name || payload.username || '').trim() || payload.username;
+                const username = String(payload.username || '').trim().toLowerCase();
+                if (!username || username === 'admin') {
+                    throw new Error('Invalid or reserved username.');
+                }
+                if (state.cloudUsers.some(u => u.username.toLowerCase() === username)) {
+                    throw new Error(`Username "@${username}" already exists.`);
+                }
+                const createdUser = {
+                    username: username,
+                    name: fullName,
+                    normalizedName: normalizePersonName(fullName),
+                    password: payload.password,
+                    color: payload.color || 'bg-emerald-600',
+                    bgStyle: BG_PRESETS[0].style,
+                    bannedUntil: null,
+                    banReason: '',
+                    createdAt: now
+                };
+                state.cloudUsers.push(createdUser);
+                saveLocalStore();
+                return { ok: true, user: { ...createdUser }, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'admin_change_password') {
+                const target = state.cloudUsers.find(u => u.username === payload.targetUsername);
+                if (!target) throw new Error('User not found.');
+                target.password = payload.newPassword;
+                saveLocalStore();
+                return { ok: true, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'delete_account') {
+                const targetName = payload.targetUsername;
+                state.cloudUsers = state.cloudUsers.filter(u => u.username !== targetName);
+                delete state.cloudPresence[targetName];
+                state.cloudRooms = state.cloudRooms
+                    .filter(r => r.owner !== targetName)
+                    .map(r => ({
+                        ...r,
+                        members: r.members.filter(m => m !== targetName),
+                        banned: r.banned.filter(b => b !== targetName)
+                    }));
+                saveLocalStore();
+                return { ok: true, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'create_room') {
+                const owner = payload.owner;
+                const room = {
+                    id: 'room_' + now + '_' + Math.random().toString(36).slice(2, 6),
+                    name: String(payload.name || '').trim(),
+                    code: generateRoomCode(),
+                    description: String(payload.description || '').trim(),
+                    isPublic: payload.isPublic !== false,
+                    owner: owner,
+                    members: [owner],
+                    banned: [],
+                    timedBans: {},
+                    messages: [
+                        {
+                            id: 'msg_' + now,
+                            sender: 'System',
+                            text: `${owner} created this room.`,
+                            timestamp: now,
+                            system: true
+                        }
+                    ]
+                };
+                state.cloudRooms.push(room);
+                saveLocalStore();
+                return { ok: true, room: room, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'join_room') {
+                const username = payload.username;
+                const acctBan = getActiveAccountBan(username, now);
+                if (acctBan) {
+                    throw new Error(`Your account is banned for ${formatRemainingDuration(acctBan.expiresAt, now)}.`);
+                }
+                const room = payload.roomId
+                    ? state.cloudRooms.find(r => r.id === payload.roomId)
+                    : state.cloudRooms.find(r => r.code.toUpperCase() === String(payload.code || '').trim().toUpperCase());
+                if (!room) throw new Error('Room not found.');
+                const roomBan = getActiveRoomBan(room, username, now);
+                if (roomBan) {
+                    const rem = roomBan.expiresAt ? ` for ${formatRemainingDuration(roomBan.expiresAt, now)}` : '';
+                    throw new Error(`You are banned from this room${rem}.`);
+                }
+                if (!room.members.includes(username)) {
+                    room.members.push(username);
+                    room.messages.push({
+                        id: 'msg_' + now + '_' + Math.random().toString(36).slice(2, 5),
+                        sender: 'System',
+                        text: `${username} joined the room.`,
+                        timestamp: now,
+                        system: true
+                    });
+                }
+                saveLocalStore();
+                return { ok: true, room: room, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'leave_room') {
+                const room = state.cloudRooms.find(r => r.id === payload.roomId);
+                if (room) {
+                    room.members = room.members.filter(m => m !== payload.username);
+                }
+                saveLocalStore();
+                return { ok: true, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'delete_room') {
+                state.cloudRooms = state.cloudRooms.filter(r => r.id !== payload.roomId);
+                saveLocalStore();
+                return { ok: true, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'send_message') {
+                const room = state.cloudRooms.find(r => r.id === payload.roomId);
+                if (!room) throw new Error('Room not found.');
+                room.messages.push({
+                    id: 'msg_' + now + '_' + Math.random().toString(36).slice(2, 6),
+                    sender: payload.username,
+                    text: String(payload.text || '').trim(),
+                    timestamp: now,
+                    system: false
+                });
+                saveLocalStore();
+                return { ok: true, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'moderate') {
+                const room = state.cloudRooms.find(r => r.id === payload.roomId);
+                if (!room) throw new Error('Room not found.');
+                const target = payload.target;
+                room.banned = Array.isArray(room.banned) ? room.banned : [];
+                room.timedBans = room.timedBans && typeof room.timedBans === 'object' ? room.timedBans : {};
+                if (payload.modType === 'kick') {
+                    room.members = room.members.filter(m => m !== target);
+                    room.messages.push({
+                        id: 'msg_' + now,
+                        sender: 'System',
+                        text: `${target} was kicked from the room.`,
+                        timestamp: now,
+                        system: true
+                    });
+                } else if (payload.modType === 'ban') {
+                    room.members = room.members.filter(m => m !== target);
+                    if (!room.banned.some(b => getBanUsername(b) === target)) {
+                        room.banned.push(target);
+                    }
+                    room.messages.push({
+                        id: 'msg_' + now,
+                        sender: 'System',
+                        text: `${target} was banned from the room.`,
+                        timestamp: now,
+                        system: true
+                    });
+                } else if (payload.modType === 'unban') {
+                    room.banned = room.banned.filter(b => getBanUsername(b) !== target);
+                    delete room.timedBans[target];
+                }
+                saveLocalStore();
+                return { ok: true, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'admin_timed_ban') {
+                const target = payload.targetUsername;
+                const durationMs = Number(payload.durationMs || (Number(payload.durationMinutes || 0) * 60000));
+                const expiresAt = Number(payload.expiresAt) || (now + Math.max(60000, durationMs));
+                const scope = payload.scope || 'room';
+
+                if (scope === 'account') {
+                    const user = state.cloudUsers.find(u => u.username === target);
+                    if (!user) throw new Error('User not found.');
+                    user.bannedUntil = expiresAt;
+                    user.banReason = payload.reason || 'Whole account ban by ADMIN';
+                    delete state.cloudPresence[target];
+                    saveLocalStore();
+                    return { ok: true, state: buildLocalSnapshot() };
+                }
+
+                const room = state.cloudRooms.find(r => r.id === payload.roomId);
+                if (!room) throw new Error('Room not found.');
+                room.members = room.members.filter(m => m !== target);
+                room.timedBans = room.timedBans && typeof room.timedBans === 'object' ? room.timedBans : {};
+                room.timedBans[target] = expiresAt;
+                room.banned = (Array.isArray(room.banned) ? room.banned : []).filter(b => getBanUsername(b) !== target);
+                room.banned.push({ username: target, expiresAt: expiresAt });
+                room.messages.push({
+                    id: 'msg_' + now,
+                    sender: 'System',
+                    text: `${target} was banned for ${formatRemainingDuration(expiresAt, now)}.`,
+                    timestamp: now,
+                    system: true
+                });
+                saveLocalStore();
+                return { ok: true, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'admin_unban_account') {
+                const target = payload.targetUsername;
+                const user = state.cloudUsers.find(u => u.username === target);
+                if (user) {
+                    user.bannedUntil = null;
+                    user.banReason = '';
+                }
+                state.cloudRooms.forEach(room => {
+                    if (room.timedBans && room.timedBans[target]) {
+                        delete room.timedBans[target];
+                    }
+                    if (Array.isArray(room.banned)) {
+                        room.banned = room.banned.filter(b => getBanUsername(b) !== target);
+                    }
+                });
+                saveLocalStore();
+                return { ok: true, state: buildLocalSnapshot() };
+            }
+
+            if (action === 'update_bg') {
+                const u = state.cloudUsers.find(user => user.username === payload.username);
+                if (u) u.bgStyle = payload.bgStyle;
+                saveLocalStore();
+                return { ok: true, state: buildLocalSnapshot() };
+            }
+
+            return { ok: true, state: buildLocalSnapshot() };
+        }
+
+        async function apiCall(payload, timeoutMs = 8000) {
             const base = String(API_BASE_URL || '').replace(/\/+$/, '');
-            if (!base || base.includes('YOUR-RENDER-BACKEND')) {
-                throw new Error('Set API_BASE_URL in index.html to your Render backend URL.');
+            const localOnlyActions = new Set(['admin_create_user', 'admin_timed_ban', 'admin_unban_account']);
+            if (!base || base.includes('YOUR-RENDER-BACKEND') || state.offlineMode || localOnlyActions.has(payload?.action)) {
+                if (!base || base.includes('YOUR-RENDER-BACKEND') || state.offlineMode) {
+                    state.offlineMode = true;
+                }
+                const localRes = executeLocalAction(payload);
+                if (localRes.state) applyCloudSnapshot(localRes.state);
+                return localRes;
             }
 
             const controller = new AbortController();
@@ -892,12 +1609,54 @@
                 if (!res.ok || !data || !data.ok) {
                     throw new Error((data && data.error) || `Request failed (${res.status})`);
                 }
+                const prevUsers = state.cloudUsers;
+                const prevRooms = state.cloudRooms;
                 if (data.state) {
                     applyCloudSnapshot(data.state);
                 } else if (data.users || data.rooms) {
                     applyCloudSnapshot(data);
                 }
+                // Preserve local account/room ban timestamps if backend snapshot has none or older expiry
+                const nowMs = Date.now();
+                state.cloudUsers.forEach(u => {
+                    const prevU = prevUsers.find(p => p.username === u.username);
+                    if (prevU && Number(prevU.bannedUntil || 0) > nowMs && Number(u.bannedUntil || 0) <= nowMs) {
+                        u.bannedUntil = prevU.bannedUntil;
+                        u.banReason = prevU.banReason;
+                    }
+                });
+                state.cloudRooms.forEach(r => {
+                    const prevR = prevRooms.find(p => p.id === r.id);
+                    if (!prevR) return;
+                    r.timedBans = r.timedBans && typeof r.timedBans === 'object' ? r.timedBans : {};
+                    r.banned = Array.isArray(r.banned) ? r.banned : [];
+                    if (prevR.timedBans) {
+                        Object.entries(prevR.timedBans).forEach(([bUser, bExp]) => {
+                            if (Number(bExp || 0) > nowMs && Number(r.timedBans[bUser] || 0) <= nowMs) {
+                                r.timedBans[bUser] = bExp;
+                            }
+                        });
+                    }
+                    (Array.isArray(prevR.banned) ? prevR.banned : []).forEach(entry => {
+                        const bUser = getBanUsername(entry);
+                        const bExp = getBanExpiresAt(entry, prevR);
+                        if (bUser && bExp && Number(bExp) > nowMs && !r.banned.some(x => getBanUsername(x) === bUser)) {
+                            r.banned.push({ username: bUser, expiresAt: Number(bExp) });
+                        }
+                    });
+                });
+                pruneExpiredBans(nowMs);
+                saveLocalStore();
                 return data;
+            } catch (err) {
+                const isNetworkFailure = err.name === 'AbortError' || err instanceof TypeError || /fetch|network/i.test(err.message || '');
+                if (isNetworkFailure) {
+                    state.offlineMode = true;
+                    const localRes = executeLocalAction(payload);
+                    if (localRes.state) applyCloudSnapshot(localRes.state);
+                    return localRes;
+                }
+                throw err;
             } finally {
                 clearTimeout(timer);
             }
@@ -906,10 +1665,11 @@
         function applyCloudSnapshot(snap) {
             if (Array.isArray(snap.users)) state.cloudUsers = snap.users;
             if (Array.isArray(snap.rooms)) state.cloudRooms = snap.rooms;
+            if (Array.isArray(snap.pendingRequests)) state.cloudPendingRequests = snap.pendingRequests;
+            if (Array.isArray(snap.deniedRequests)) state.cloudDeniedRequests = snap.deniedRequests;
             if (snap.presence && typeof snap.presence === 'object') state.cloudPresence = snap.presence;
-            if (typeof snap.serverTime === 'number') {
-                state.serverTimeOffset = snap.serverTime - Date.now();
-            }
+            state.serverTimeOffset = 0;
+            pruneExpiredBans();
         }
 
         function isAdminUser() {
@@ -972,7 +1732,7 @@
                 toast.style.opacity = '0';
                 toast.style.transition = 'opacity 0.25s ease';
                 setTimeout(() => toast.remove(), 250);
-            }, 3200);
+            }, 3600);
         }
 
         function escapeHTML(str) {
@@ -985,11 +1745,17 @@
             const badge = document.getElementById('backend-status-badge');
             badge.textContent = 'Connecting...';
             badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
+            state.offlineMode = false;
             try {
                 await apiCall({ action: 'sync' });
-                badge.textContent = 'Turso Synced';
-                badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
-                showToast('Connected to Turso backend.', 'success');
+                if (state.offlineMode) {
+                    badge.textContent = 'Local Store';
+                    badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200 text-slate-800';
+                } else {
+                    badge.textContent = 'Turso Synced';
+                    badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+                    showToast('Connected to Turso backend.', 'success');
+                }
             } catch (err) {
                 badge.textContent = 'Setup Needed';
                 badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800';
@@ -1022,9 +1788,11 @@
                 btnSignin.className = 'py-2.5 px-4 rounded-xl text-sm font-semibold transition-all text-slate-600 hover:text-slate-900';
                 formSignup.classList.remove('hidden');
                 formSignin.classList.add('hidden');
+                document.getElementById('signup-pending-banner').classList.add('hidden');
                 heading.textContent = 'Create your account';
-                subheading.textContent = 'Set up a cloud-synced ChatAndroid profile in seconds.';
+                subheading.textContent = 'Enter your full name, username, and password to set up your profile.';
             }
+            lucide.createIcons();
         }
 
         function selectSignupColor(btn) {
@@ -1040,19 +1808,39 @@
         async function handleCreateAccount(e) {
             e.preventDefault();
             const btn = document.getElementById('btn-signup-submit');
+            const nameInput = document.getElementById('signup-name').value.trim().replace(/\s+/g, ' ');
             const usernameInput = document.getElementById('signup-username').value.trim().toLowerCase();
             const password = document.getElementById('signup-password').value;
+            const deviceToken = getOrCreateDeviceToken();
+            const banner = document.getElementById('signup-pending-banner');
 
             btn.disabled = true;
+            banner.classList.add('hidden');
             try {
                 const res = await apiCall({
                     action: 'signup',
+                    name: nameInput,
                     username: usernameInput,
                     password: password,
-                    color: state.selectedSignupColor
+                    color: state.selectedSignupColor,
+                    deviceToken: deviceToken
                 });
+
+                if (res.pendingApproval) {
+                    const count = typeof res.existingAccountCount === 'number'
+                        ? res.existingAccountCount
+                        : getPersonAccountCount(normalizePersonName(nameInput), null);
+                    document.getElementById('signup-pending-title').textContent = 'Pending Admin Approval';
+                    document.getElementById('signup-pending-desc').textContent =
+                        `"${nameInput}" already has ${count} account(s) (limit: ${MAX_ACCOUNTS_PER_PERSON}). Your request for @${usernameInput} has been sent to the Admin queue and is not active yet.`;
+                    banner.classList.remove('hidden');
+                    lucide.createIcons();
+                    showToast(`Account limit (${MAX_ACCOUNTS_PER_PERSON}) reached for "${nameInput}". Sent to Admin for approval.`, 'info');
+                    return;
+                }
+
                 loginUser(res.user);
-                showToast(`Account created! Welcome, ${res.user.username}.`, 'success');
+                showToast(`Account created! Welcome, ${res.user.name || res.user.username}.`, 'success');
                 e.target.reset();
             } catch (err) {
                 showToast(err.message, 'error');
@@ -1144,8 +1932,19 @@
         function refreshUIWithLatestSnapshot() {
             if (!state.currentUser) return;
             const username = state.currentUser.username;
+            const now = getEffectiveNow();
+            pruneExpiredBans(now);
 
-            if (!isAdminUser()) {
+            if (isAdminUser()) {
+                updateAdminPendingBadge();
+            } else {
+                const acctBan = getActiveAccountBan(username, now);
+                if (acctBan) {
+                    handleSignOut(true);
+                    showToast(`Your account is banned for ${formatRemainingDuration(acctBan.expiresAt, now)}.`, 'error');
+                    return;
+                }
+
                 const freshUser = state.cloudUsers.find(u => u.username === username);
                 if (!freshUser) {
                     handleSignOut(true);
@@ -1166,12 +1965,14 @@
                     document.getElementById('stage-empty-state').classList.remove('hidden');
                     exitRoomMobile();
                     showToast('The room you were viewing was deleted.', 'info');
-                } else if (activeRoom.banned.includes(username)) {
+                } else if (getActiveRoomBan(activeRoom, username, now)) {
+                    const rBan = getActiveRoomBan(activeRoom, username, now);
+                    const remText = rBan.expiresAt ? ` for ${formatRemainingDuration(rBan.expiresAt, now)}` : '';
                     state.activeRoomId = null;
                     document.getElementById('stage-active-room').classList.add('hidden');
                     document.getElementById('stage-empty-state').classList.remove('hidden');
                     exitRoomMobile();
-                    showToast(`You were banned from "${activeRoom.name}".`, 'error');
+                    showToast(`You are banned from "${activeRoom.name}"${remText}.`, 'error');
                 } else if (!activeRoom.members.includes(username)) {
                     state.activeRoomId = null;
                     document.getElementById('stage-active-room').classList.add('hidden');
@@ -1191,6 +1992,40 @@
             } else if (state.activeDashboardTab === 'admin' && isAdminUser()) {
                 renderAdminPanel();
             }
+        }
+        function handleAdminBanScopeChange() {
+            const scopeEl = document.getElementById('admin-ban-scope');
+            const roomWrap = document.getElementById('admin-ban-room-wrap');
+            const roomSelect = document.getElementById('admin-ban-room');
+            if (!scopeEl || !roomWrap || !roomSelect) return;
+
+            const isAccountScope = scopeEl.value === 'account';
+            roomWrap.classList.toggle('hidden', isAccountScope);
+            roomSelect.required = !isAccountScope;
+            if (isAccountScope) {
+                roomSelect.value = '';
+            }
+        }
+
+        function syncAdminSelects() {
+            const userSelect = document.getElementById('admin-ban-user');
+            const roomSelect = document.getElementById('admin-ban-room');
+            if (!userSelect || !roomSelect) return;
+
+            const prevUser = userSelect.value;
+            const prevRoom = roomSelect.value;
+
+            userSelect.innerHTML = `<option value="">Select user...</option>` + state.cloudUsers
+                .filter(u => u.username !== ADMIN_CREDENTIALS.username)
+                .map(u => `<option value="${escapeHTML(u.username)}">@${escapeHTML(u.username)}${u.name ? ` (${escapeHTML(u.name)})` : ''}</option>`)
+                .join('');
+            if (prevUser) userSelect.value = prevUser;
+
+            roomSelect.innerHTML = `<option value="">Select room...</option>` + state.cloudRooms
+                .map(r => `<option value="${escapeHTML(r.id)}">${escapeHTML(r.name)} (${escapeHTML(r.code)})</option>`)
+                .join('');
+            if (prevRoom) roomSelect.value = prevRoom;
+            handleAdminBanScopeChange();
         }
 
         function handleSignOut(silent = false) {
@@ -1234,6 +2069,18 @@
          * PAGE 2: DASHBOARD NAVIGATION
          * =====================================================================
          */
+        function updateAdminPendingBadge() {
+            const badge = document.getElementById('rail-admin-pending-badge');
+            if (!badge) return;
+            const count = state.cloudPendingRequests.length;
+            if (isAdminUser() && count > 0) {
+                badge.textContent = String(count);
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
         function updateUserUI() {
             if (!state.currentUser) return;
             const initial = state.currentUser.username.charAt(0).toUpperCase();
@@ -1253,6 +2100,8 @@
             settingsAvatar.className = `w-16 h-16 rounded-2xl ${state.currentUser.color} text-white text-2xl font-extrabold flex items-center justify-center uppercase shadow-md shrink-0`;
             settingsAvatar.textContent = initial;
             document.getElementById('settings-username').textContent = state.currentUser.username;
+            const fullNameEl = document.getElementById('settings-fullname');
+            fullNameEl.textContent = state.currentUser.name ? `Full Name: ${state.currentUser.name}` : '';
 
             const railAdmin = document.getElementById('rail-tab-admin');
             const mobAdmin = document.getElementById('mobile-nav-admin');
@@ -1275,6 +2124,7 @@
                 deleteAccountBtn.classList.remove('hidden');
                 roleLabel.textContent = 'ChatAndroid Profile';
             }
+            updateAdminPendingBadge();
         }
 
         function switchDashboardTab(tab) {
@@ -1357,6 +2207,7 @@
 
                 renderAdminPanel();
             }
+            updateAdminPendingBadge();
             lucide.createIcons();
         }
 
@@ -1383,7 +2234,7 @@
             const prevRoom = roomSelect.value;
 
             userSelect.innerHTML = `<option value="">Select user...</option>` + state.cloudUsers
-                .map(u => `<option value="${escapeHTML(u.username)}">@${escapeHTML(u.username)}</option>`)
+                .map(u => `<option value="${escapeHTML(u.username)}">@${escapeHTML(u.username)}${u.name ? ` (${escapeHTML(u.name)})` : ''}</option>`)
                 .join('');
             if (prevUser) userSelect.value = prevUser;
 
@@ -1393,6 +2244,93 @@
             if (prevRoom) roomSelect.value = prevRoom;
         }
 
+        function renderPendingRequestsSection() {
+            const listEl = document.getElementById('admin-pending-requests-list');
+            const pillEl = document.getElementById('admin-pending-count-pill');
+            const statEl = document.getElementById('admin-stat-pending-requests');
+            if (!listEl) return;
+
+            const pending = state.cloudPendingRequests || [];
+            if (pillEl) pillEl.textContent = `${pending.length} Pending`;
+            if (statEl) statEl.textContent = pending.length;
+
+            if (pending.length === 0) {
+                listEl.innerHTML = `
+                    <div class="rounded-2xl bg-slate-50 border border-dashed border-slate-200 p-5 text-center text-xs text-slate-500">
+                        No pending account requests right now. People creating up to ${MAX_ACCOUNTS_PER_PERSON} accounts are approved automatically; any 3rd+ account appears here for review.
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = pending.map(req => {
+                const currentCount = getPersonAccountCount(req.normalizedName || req.name, null);
+                const accountCountShown = Math.max(currentCount, Number(req.existingAccountCount || 0));
+                const ts = req.createdAt ? new Date(req.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Just now';
+
+                return `
+                    <div class="p-4 rounded-2xl bg-amber-50/50 border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="flex items-start gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-full ${req.color || 'bg-amber-600'} text-white text-xs font-extrabold flex items-center justify-center uppercase shrink-0 mt-0.5">
+                                ${escapeHTML((req.username || '?').charAt(0))}
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-sm font-extrabold text-slate-900">${escapeHTML(req.name || 'Unknown Name')}</span>
+                                    <span class="text-xs font-mono font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">@${escapeHTML(req.username)}</span>
+                                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
+                                        ${accountCountShown} existing account${accountCountShown === 1 ? '' : 's'}
+                                    </span>
+                                </div>
+                                <p class="text-[11px] text-slate-500 mt-1">
+                                    Requested: <span class="font-medium text-slate-700">${escapeHTML(ts)}</span>
+                                    ${state.showAdminPasswords ? ` • Password: <span class="font-mono font-semibold text-slate-800">${escapeHTML(req.password || '')}</span>` : ''}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                            <button type="button" data-req-id="${escapeHTML(req.id)}" data-req-user="${escapeHTML(req.username)}" onclick="handleAdminPendingDecision(this.dataset.reqId, this.dataset.reqUser, 'approve')"
+                                class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs flex items-center gap-1.5 transition-colors">
+                                <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                                <span>Accept</span>
+                            </button>
+                            <button type="button" data-req-id="${escapeHTML(req.id)}" data-req-user="${escapeHTML(req.username)}" onclick="handleAdminPendingDecision(this.dataset.reqId, this.dataset.reqUser, 'deny')"
+                                class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-bold flex items-center gap-1.5 transition-colors">
+                                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                <span>Deny</span>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function handleAdminPendingDecision(requestId, reqUsername, decision) {
+            if (!isAdminUser() || !requestId) return;
+            const verb = decision === 'approve' ? 'approving' : 'denying';
+            const adminPassword = await requestAdminPassword(`${verb} pending account @${reqUsername}`);
+            if (!adminPassword) return;
+
+            try {
+                await apiCall({
+                    action: decision === 'approve' ? 'admin_approve_request' : 'admin_deny_request',
+                    requester: ADMIN_CREDENTIALS.username,
+                    adminPassword: adminPassword,
+                    requestId: requestId
+                });
+                updateAdminPendingBadge();
+                renderAdminPanel();
+                if (decision === 'approve') {
+                    showToast(`Approved and created account @${reqUsername}.`, 'success');
+                } else {
+                    showToast(`Denied pending request for @${reqUsername}.`, 'info');
+                }
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
         function renderAdminPanel() {
             if (!isAdminUser()) return;
             const users = state.cloudUsers;
@@ -1400,10 +2338,14 @@
             const search = (document.getElementById('admin-user-search')?.value || '').trim().toLowerCase();
 
             syncAdminSelects();
+            renderPendingRequestsSection();
+            updateAdminPendingBadge();
 
             const allUserRecords = [
                 {
                     username: ADMIN_CREDENTIALS.username,
+                    name: ADMIN_CREDENTIALS.name,
+                    normalizedName: 'system administrator',
                     password: '••••••••',
                     color: ADMIN_CREDENTIALS.color,
                     isBuiltinAdmin: true
@@ -1418,10 +2360,12 @@
             document.getElementById('admin-stat-total-rooms').textContent = rooms.length;
 
             const filteredUsers = allUserRecords.filter(u =>
-                u.username.toLowerCase().includes(search)
+                u.username.toLowerCase().includes(search) ||
+                String(u.name || '').toLowerCase().includes(search)
             );
 
             const tbody = document.getElementById('admin-users-tbody');
+            const now = getEffectiveNow();
             if (filteredUsers.length === 0) {
                 tbody.innerHTML = `
                     <tr>
@@ -1433,8 +2377,12 @@
             } else {
                 tbody.innerHTML = filteredUsers.map(u => {
                     const online = isUserLiveOnline(u.username);
+                    const acctBan = u.isBuiltinAdmin ? null : getActiveAccountBan(u.username, now);
                     const ownedCount = rooms.filter(r => r.owner === u.username).length;
                     const joinedCount = rooms.filter(r => r.members.includes(u.username)).length;
+                    const personAcctCount = u.isBuiltinAdmin
+                        ? 1
+                        : getPersonAccountCount(u.normalizedName || u.name, null);
                     const passDisplay = u.isBuiltinAdmin
                         ? 'Protected'
                         : (state.showAdminPasswords ? escapeHTML(u.password || '') : '••••••••');
@@ -1450,27 +2398,35 @@
                                         <div class="flex items-center gap-2">
                                             <span class="font-bold text-slate-900">${escapeHTML(u.username)}</span>
                                             ${u.isBuiltinAdmin ? '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">ADMIN</span>' : ''}
+                                            ${acctBan ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">BANNED (${escapeHTML(formatRemainingDuration(acctBan.expiresAt, now))} left)</span>` : ''}
                                         </div>
+                                        <p class="text-xs text-slate-500">${escapeHTML(u.name || 'No full name recorded')}</p>
                                     </div>
                                 </div>
                             </td>
                             <td class="py-3.5 px-4">
-                                <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${online ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
-                                    <span class="w-1.5 h-1.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
-                                    ${online ? 'Online' : 'Offline'}
+                                <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${acctBan ? 'bg-rose-50 text-rose-700' : (online ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500')}">
+                                    <span class="w-1.5 h-1.5 rounded-full ${acctBan ? 'bg-rose-500' : (online ? 'bg-emerald-500' : 'bg-slate-400')}"></span>
+                                    ${acctBan ? 'Account Banned' : (online ? 'Online' : 'Offline')}
                                 </span>
                             </td>
                             <td class="py-3.5 px-4 font-mono text-xs text-slate-600">
                                 ${passDisplay}
                             </td>
                             <td class="py-3.5 px-4 text-xs text-slate-600">
-                                <span class="font-semibold text-slate-800">${ownedCount}</span> owned • <span class="font-semibold text-slate-800">${joinedCount}</span> joined
+                                <div class="font-semibold text-slate-800">${personAcctCount} person acct${personAcctCount === 1 ? '' : 's'}</div>
+                                <div class="text-[11px] text-slate-500">${ownedCount} owned • ${joinedCount} joined</div>
                             </td>
                             <td class="py-3.5 px-6 text-right">
                                 ${u.isBuiltinAdmin ? `
                                     <span class="text-xs text-slate-400 font-medium">Protected</span>
                                 ` : `
-                                    <div class="inline-flex items-center gap-1.5">
+                                    <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                        ${acctBan ? `
+                                            <button type="button" data-unban-user="${escapeHTML(u.username)}" onclick="adminUnbanAccount(this.dataset.unbanUser)" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white text-xs font-semibold transition-colors">
+                                                Unban Account
+                                            </button>
+                                        ` : ''}
                                         <button type="button" data-pass-user="${escapeHTML(u.username)}" onclick="openAdminChangePasswordModal(this.dataset.passUser)" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-600 text-amber-800 hover:text-white text-xs font-semibold transition-colors">
                                             Change Password
                                         </button>
@@ -1548,6 +2504,7 @@
         async function handleAdminCreateUser(e) {
             e.preventDefault();
             if (!isAdminUser()) return;
+            const name = document.getElementById('admin-new-fullname').value.trim().replace(/\s+/g, ' ');
             const username = document.getElementById('admin-new-username').value.trim().toLowerCase();
             const password = document.getElementById('admin-new-password').value;
 
@@ -1559,6 +2516,7 @@
                     action: 'admin_create_user',
                     requester: ADMIN_CREDENTIALS.username,
                     adminPassword: adminPassword,
+                    name: name,
                     username: username,
                     password: password,
                     color: 'bg-emerald-600'
@@ -1600,16 +2558,32 @@
         async function handleAdminTimedBan(e) {
             e.preventDefault();
             if (!isAdminUser()) return;
+            const scope = document.getElementById('admin-ban-scope').value || 'room';
             const targetUsername = document.getElementById('admin-ban-user').value;
             const roomId = document.getElementById('admin-ban-room').value;
-            const durationMinutes = Number(document.getElementById('admin-ban-minutes').value);
+            const durationValue = Number(document.getElementById('admin-ban-duration').value);
+            const unit = document.getElementById('admin-ban-unit').value === 'days' ? 'days' : 'minutes';
 
-            if (!targetUsername || !roomId || !durationMinutes || durationMinutes <= 0) {
-                showToast('Select a user, a room, and a valid ban duration in minutes.', 'error');
+            if (!targetUsername || !durationValue || durationValue <= 0) {
+                showToast('Select a user and enter a valid ban duration.', 'error');
+                return;
+            }
+            if (scope === 'room' && !roomId) {
+                showToast('Select a target room for a Room Ban.', 'error');
                 return;
             }
 
-            const adminPassword = await requestAdminPassword(`banning @${targetUsername} for ${durationMinutes} min`);
+            const multiplierMinutes = unit === 'days' ? 1440 : 1;
+            const totalMinutes = durationValue * multiplierMinutes;
+            const durationMs = totalMinutes * 60000;
+            const expiresAt = Date.now() + durationMs;
+            const humanLabel = `${durationValue} ${unit}`;
+
+            const adminPassword = await requestAdminPassword(
+                scope === 'account'
+                    ? `applying a whole-account ban to @${targetUsername} for ${humanLabel}`
+                    : `banning @${targetUsername} from the room for ${humanLabel}`
+            );
             if (!adminPassword) return;
 
             try {
@@ -1617,13 +2591,47 @@
                     action: 'admin_timed_ban',
                     requester: ADMIN_CREDENTIALS.username,
                     adminPassword: adminPassword,
-                    roomId: roomId,
+                    scope: scope,
+                    roomId: scope === 'room' ? roomId : null,
                     targetUsername: targetUsername,
-                    durationMinutes: durationMinutes
+                    durationValue: durationValue,
+                    unit: unit,
+                    durationMinutes: totalMinutes,
+                    durationMs: durationMs,
+                    expiresAt: expiresAt
                 });
                 renderAdminPanel();
                 renderRoomsLists();
-                showToast(`Banned @${targetUsername} for ${durationMinutes} minute(s).`, 'success');
+                showToast(
+                    scope === 'account'
+                        ? `Whole-account ban applied to @${targetUsername} for ${humanLabel}.`
+                        : `Room ban applied to @${targetUsername} for ${humanLabel}.`,
+                    'success'
+                );
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
+        async function adminUnbanAccount(targetUsername) {
+            if (!isAdminUser() || !targetUsername) return;
+            const adminPassword = await requestAdminPassword(`lifting whole-account ban for @${targetUsername}`);
+            if (!adminPassword) return;
+
+            try {
+                const targetUser = state.cloudUsers.find(u => u.username === targetUsername);
+                if (targetUser) {
+                    targetUser.bannedUntil = null;
+                    targetUser.banReason = '';
+                }
+                await apiCall({
+                    action: 'admin_unban_account',
+                    requester: ADMIN_CREDENTIALS.username,
+                    adminPassword: adminPassword,
+                    targetUsername: targetUsername
+                });
+                renderAdminPanel();
+                showToast(`Lifted whole-account ban for @${targetUsername}.`, 'success');
             } catch (err) {
                 showToast(err.message, 'error');
             }
@@ -1754,11 +2762,15 @@
             }
 
             const discoverContainer = document.getElementById('discover-rooms-list');
+            const now = getEffectiveNow();
             if (discoverRooms.length === 0) {
                 discoverContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">No public rooms available yet.</p>`;
             } else {
                 discoverContainer.innerHTML = discoverRooms.map(room => {
-                    const isBanned = room.banned.includes(username);
+                    const activeBan = getActiveRoomBan(room, username, now);
+                    const banLabel = activeBan
+                        ? (activeBan.expiresAt ? `Banned (${formatRemainingDuration(activeBan.expiresAt, now)})` : 'Banned')
+                        : '';
                     return `
                         <div class="bg-white rounded-2xl p-3 border border-slate-200/70 flex items-center justify-between gap-2.5">
                             <div class="min-w-0 flex-1">
@@ -1769,8 +2781,8 @@
                                 <p class="text-[11px] text-slate-500 truncate mt-0.5">${escapeHTML(room.description || 'Public group')}</p>
                                 <p class="text-[10px] text-slate-400 mt-1">Host: @${escapeHTML(room.owner)} • ${room.members.length} members</p>
                             </div>
-                            ${isBanned ? `
-                                <span class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 text-[10px] font-bold shrink-0">Banned</span>
+                            ${activeBan ? `
+                                <span class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 text-[10px] font-bold shrink-0">${escapeHTML(banLabel)}</span>
                             ` : `
                                 <button type="button" data-room-id="${escapeHTML(room.id)}" onclick="joinRoomById(this.dataset.roomId)" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-semibold shrink-0 transition-colors">
                                     Join
@@ -2212,16 +3224,33 @@
 
             const bannedSection = document.getElementById('drawer-banned-section');
             const bannedList = document.getElementById('drawer-banned-list');
-            if (isOwner && room.banned.length > 0) {
+            const now = getEffectiveNow();
+            const activeRoomBans = (Array.isArray(room.banned) ? room.banned : [])
+                .map(entry => {
+                    const bUser = getBanUsername(entry);
+                    const exp = getBanExpiresAt(entry, room);
+                    if (!bUser) return null;
+                    if (exp && exp <= now) return null;
+                    return { username: bUser, expiresAt: exp };
+                })
+                .filter(Boolean);
+
+            if (isOwner && activeRoomBans.length > 0) {
                 bannedSection.classList.remove('hidden');
-                bannedList.innerHTML = room.banned.map(bannedName => `
-                    <div class="p-2.5 rounded-xl bg-rose-50/80 border border-rose-100 flex items-center justify-between gap-2">
-                        <span class="text-xs font-semibold text-rose-900 truncate">@${escapeHTML(bannedName)}</span>
-                        <button type="button" data-target="${escapeHTML(bannedName)}" onclick="moderateUser('unban', this.dataset.target)" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold">
-                            Unban
-                        </button>
-                    </div>
-                `).join('');
+                bannedList.innerHTML = activeRoomBans.map(b => {
+                    const remText = b.expiresAt ? `${formatRemainingDuration(b.expiresAt, now)} left` : 'Permanent';
+                    return `
+                        <div class="p-2.5 rounded-xl bg-rose-50/80 border border-rose-100 flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <span class="text-xs font-semibold text-rose-900 truncate block">@${escapeHTML(b.username)}</span>
+                                <span class="text-[10px] text-rose-700 font-medium block">${escapeHTML(remText)}</span>
+                            </div>
+                            <button type="button" data-target="${escapeHTML(b.username)}" onclick="moderateUser('unban', this.dataset.target)" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold shrink-0">
+                                Unban
+                            </button>
+                        </div>
+                    `;
+                }).join('');
             } else {
                 bannedSection.classList.add('hidden');
             }
@@ -2336,6 +3365,7 @@
         });
 
         window.addEventListener('DOMContentLoaded', async () => {
+            getOrCreateDeviceToken();
             if (window.lucide && typeof window.lucide.createIcons === 'function') {
                 window.lucide.createIcons();
             }
