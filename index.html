@@ -109,11 +109,19 @@
                         </div>
                         <span class="text-lg font-extrabold text-slate-900 font-display">ChatAndroid</span>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center justify-end gap-1.5">
                         <button type="button" onclick="retryConnection()" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
                             Retry
                         </button>
-                        <span id="backend-status-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Connecting...</span>
+                        <span id="turso-status-badge" class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800" title="Turso Database Connection">
+                            <span id="turso-status-dot" class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                            <span id="turso-status-text">Turso: Connecting...</span>
+                        </span>
+                        <span id="hub-status-badge" class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800" title="Cloudflare Worker Hub Connection">
+                            <span id="hub-status-dot" class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                            <span id="hub-status-text">Hub: Connecting...</span>
+                        </span>
+                        <span id="backend-status-badge" class="hidden">Connecting...</span>
                     </div>
                 </div>
 
@@ -187,6 +195,24 @@
                                     class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all">
                             </div>
                         </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5 ml-1">Verification Hub Username</label>
+                                <div class="relative">
+                                    <i data-lucide="link-2" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" id="signup-hub-username" placeholder="e.g. hub_user123"
+                                        class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5 ml-1">Hub Verification Number</label>
+                                <div class="relative">
+                                    <i data-lucide="shield-check" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" id="signup-hub-number" inputmode="numeric" placeholder="e.g. 482910"
+                                        class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all">
+                                </div>
+                            </div>
+                        </div>
                         <div>
                             <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2 ml-1">Profile Badge Color</label>
                             <div class="flex items-center gap-3" id="avatar-color-picker">
@@ -237,7 +263,11 @@
                         </div>
                         <div class="hidden lg:block min-w-0">
                             <h1 class="text-base font-extrabold text-slate-900 tracking-tight leading-none">ChatAndroid</h1>
-                            <p class="text-[11px] font-medium text-emerald-600 mt-1">Turso Synced</p>
+                            <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                <span id="rail-turso-status" class="text-[10px] font-semibold text-emerald-600">Turso: Syncing</span>
+                                <span class="text-[10px] text-slate-300">•</span>
+                                <span id="rail-hub-status" class="text-[10px] font-semibold text-amber-600">Hub: Checking</span>
+                            </div>
                         </div>
                     </div>
 
@@ -894,9 +924,21 @@
          * =====================================================================
          */
         const API_BASE_URL = 'https://chatandroidbackend.onrender.com';
+        const CLOUDFLARE_HUB_URL = 'https://verification-hub-worker.verifhub.workers.dev';
+        const HUB_APP_NAME = 'chatandroid';
         const MAX_ACCOUNTS_PER_PERSON = 2;
         const LOCAL_FALLBACK_KEY = 'chatandroid_local_state_v1';
         const DEVICE_TOKEN_KEY = 'chatandroid_device_token_v1';
+
+        const PROTOCOL_CODES = {
+            CREDENTIAL_CHECK: '469',     // ChatAndroid -> Hub (check verification credentials)
+            CREDENTIAL_APPROVED: '02',   // Hub -> ChatAndroid (credentials match)
+            CREDENTIAL_DENIED: '00',     // Hub -> ChatAndroid (credentials do not match)
+            VERIFY_REQUEST: '902',       // ChatAndroid -> Hub
+            SUCCESS_REQUEST: '236',      // ChatAndroid -> Hub
+            ACCOUNT_DELETED: '862',      // Hub -> ChatAndroid
+            ACCOUNT_LINK_SUCCESS: '936'  // Hub -> ChatAndroid
+        };
 
         const ADMIN_CREDENTIALS = {
             username: 'ADMIN',
@@ -936,7 +978,11 @@
             cloudPendingRequests: [],
             cloudDeniedRequests: [],
             cloudPresence: {},
-            serverTimeOffset: 0
+            serverTimeOffset: 0,
+            tursoConnected: false,
+            hubConnected: false,
+            handlingSignalIds: new Set(),
+            deletedUsernames: new Set()
         };
 
         function normalizePersonName(name) {
@@ -994,20 +1040,20 @@
                     const normalizedBanned = [];
                     room.banned.forEach(entry => {
                         const bUser = getBanUsername(entry);
-                    const bExp = getBanExpiresAt(entry, room);
-                    if (!bUser) return;
-                    if (bExp && Number(bExp) <= nowMs) {
-                        delete room.timedBans[bUser];
-                        changed = true;
-                        return;
-                    }
-                    const existingIdx = normalizedBanned.findIndex(x => getBanUsername(x) === bUser);
-                    const normalizedEntry = bExp ? { username: bUser, expiresAt: Number(bExp) } : bUser;
-                    if (existingIdx === -1) {
-                        normalizedBanned.push(normalizedEntry);
-                    } else if (bExp && (!getBanExpiresAt(normalizedBanned[existingIdx], room) || Number(bExp) > Number(getBanExpiresAt(normalizedBanned[existingIdx], room)))) {
-                        normalizedBanned[existingIdx] = normalizedEntry;
-                    }
+                        const bExp = getBanExpiresAt(entry, room);
+                        if (!bUser) return;
+                        if (bExp && Number(bExp) <= nowMs) {
+                            delete room.timedBans[bUser];
+                            changed = true;
+                            return;
+                        }
+                        const existingIdx = normalizedBanned.findIndex(x => getBanUsername(x) === bUser);
+                        const normalizedEntry = bExp ? { username: bUser, expiresAt: Number(bExp) } : bUser;
+                        if (existingIdx === -1) {
+                            normalizedBanned.push(normalizedEntry);
+                        } else if (bExp && (!getBanExpiresAt(normalizedBanned[existingIdx], room) || Number(bExp) > Number(getBanExpiresAt(normalizedBanned[existingIdx], room)))) {
+                            normalizedBanned[existingIdx] = normalizedEntry;
+                        }
                     });
                     room.banned = normalizedBanned;
                 });
@@ -1243,6 +1289,8 @@
                 const normalizedName = normalizePersonName(fullName);
                 const username = String(payload.username || '').trim().toLowerCase();
                 const password = String(payload.password || '');
+                const hubUsername = String(payload.hubUsername || '').trim().toLowerCase();
+                const hubVerificationNumber = String(payload.hubVerificationNumber || '').trim();
                 const color = payload.color || 'bg-emerald-600';
                 const deviceToken = payload.deviceToken || getOrCreateDeviceToken();
 
@@ -1257,6 +1305,15 @@
                 }
                 if (password.length < 4) {
                     throw new Error('Password must be at least 4 characters.');
+                }
+                if ((hubUsername && !hubVerificationNumber) || (!hubUsername && hubVerificationNumber)) {
+                    throw new Error('Invalid verification credentials: enter both Verification Hub Username and Hub Verification Number.');
+                }
+                if (hubUsername && !/^[a-z0-9_.-]{2,32}$/.test(hubUsername)) {
+                    throw new Error('Invalid verification credentials: Verification Hub Username format is invalid.');
+                }
+                if (hubVerificationNumber && !/^\d{4,12}$/.test(hubVerificationNumber)) {
+                    throw new Error('Invalid verification credentials: Hub Verification Number must be 4 to 12 digits.');
                 }
 
                 const existingUser = state.cloudUsers.find(u => u.username.toLowerCase() === username);
@@ -1277,6 +1334,8 @@
                         normalizedName: normalizedName,
                         username: username,
                         password: password,
+                        linkedHubUser: hubUsername,
+                        hubVerificationNumber: hubVerificationNumber,
                         color: color,
                         deviceToken: deviceToken,
                         existingAccountCount: existingCount,
@@ -1299,6 +1358,8 @@
                     name: fullName,
                     normalizedName: normalizedName,
                     password: password,
+                    linkedHubUser: hubUsername,
+                    hubVerificationNumber: hubVerificationNumber,
                     color: color,
                     deviceToken: deviceToken,
                     bgStyle: BG_PRESETS[0].style,
@@ -1332,6 +1393,8 @@
                         name: reqItem.name,
                         normalizedName: reqItem.normalizedName || normalizePersonName(reqItem.name),
                         password: reqItem.password,
+                        linkedHubUser: reqItem.linkedHubUser || '',
+                        hubVerificationNumber: reqItem.hubVerificationNumber || '',
                         color: reqItem.color || 'bg-emerald-600',
                         deviceToken: reqItem.deviceToken || '',
                         bgStyle: BG_PRESETS[0].style,
@@ -1609,6 +1672,9 @@
                 if (!res.ok || !data || !data.ok) {
                     throw new Error((data && data.error) || `Request failed (${res.status})`);
                 }
+                state.tursoConnected = true;
+                state.offlineMode = false;
+                updateConnectionIndicators();
                 const prevUsers = state.cloudUsers;
                 const prevRooms = state.cloudRooms;
                 if (data.state) {
@@ -1616,13 +1682,16 @@
                 } else if (data.users || data.rooms) {
                     applyCloudSnapshot(data);
                 }
-                // Preserve local account/room ban timestamps if backend snapshot has none or older expiry
                 const nowMs = Date.now();
                 state.cloudUsers.forEach(u => {
                     const prevU = prevUsers.find(p => p.username === u.username);
                     if (prevU && Number(prevU.bannedUntil || 0) > nowMs && Number(u.bannedUntil || 0) <= nowMs) {
                         u.bannedUntil = prevU.bannedUntil;
                         u.banReason = prevU.banReason;
+                    }
+                    if (prevU) {
+                        if (!u.linkedHubUser && prevU.linkedHubUser) u.linkedHubUser = prevU.linkedHubUser;
+                        if (!u.hubVerificationNumber && prevU.hubVerificationNumber) u.hubVerificationNumber = prevU.hubVerificationNumber;
                     }
                 });
                 state.cloudRooms.forEach(r => {
@@ -1741,33 +1810,404 @@
             return div.innerHTML;
         }
 
-        async function retryConnection() {
-            const badge = document.getElementById('backend-status-badge');
-            badge.textContent = 'Connecting...';
-            badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
-            state.offlineMode = false;
+        function normalizeId(val) {
+            return String(val || '').trim().toLowerCase();
+        }
+
+        function parseSignalPayload(raw) {
+            if (!raw) return {};
+            if (typeof raw === 'object') return raw;
             try {
-                await apiCall({ action: 'sync' });
-                if (state.offlineMode) {
-                    badge.textContent = 'Local Store';
-                    badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200 text-slate-800';
-                } else {
-                    badge.textContent = 'Turso Synced';
-                    badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
-                    showToast('Connected to Turso backend.', 'success');
-                }
-            } catch (err) {
-                badge.textContent = 'Setup Needed';
-                badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800';
-                showToast(err.message, 'error');
+                return JSON.parse(raw);
+            } catch (_) {
+                return { raw: String(raw) };
             }
         }
 
-        /**
-         * =====================================================================
-         * PAGE 1: SIGN IN & CREATE ACCOUNT
-         * =====================================================================
-         */
+        function updateConnectionIndicators() {
+            const tursoBadge = document.getElementById('turso-status-badge');
+            const tursoDot = document.getElementById('turso-status-dot');
+            const tursoText = document.getElementById('turso-status-text');
+            const railTurso = document.getElementById('rail-turso-status');
+            const legacyBadge = document.getElementById('backend-status-badge');
+
+            const hubBadge = document.getElementById('hub-status-badge');
+            const hubDot = document.getElementById('hub-status-dot');
+            const hubText = document.getElementById('hub-status-text');
+            const railHub = document.getElementById('rail-hub-status');
+
+            let tursoLabel = 'Turso: Connecting...';
+            let tursoBadgeCls = 'inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
+            let tursoDotCls = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+            let railTursoCls = 'text-[10px] font-semibold text-amber-600';
+
+            if (state.tursoConnected && !state.offlineMode) {
+                tursoLabel = 'Turso: Connected';
+                tursoBadgeCls = 'inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+                tursoDotCls = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+                railTursoCls = 'text-[10px] font-semibold text-emerald-600';
+            } else if (state.offlineMode) {
+                tursoLabel = 'Turso: Local Fallback';
+                tursoBadgeCls = 'inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200 text-slate-800';
+                tursoDotCls = 'w-1.5 h-1.5 rounded-full bg-slate-500';
+                railTursoCls = 'text-[10px] font-semibold text-slate-600';
+            }
+
+            if (tursoBadge) tursoBadge.className = tursoBadgeCls;
+            if (tursoDot) tursoDot.className = tursoDotCls;
+            if (tursoText) tursoText.textContent = tursoLabel;
+            if (railTurso) {
+                railTurso.className = railTursoCls;
+                railTurso.textContent = tursoLabel;
+            }
+            if (legacyBadge) legacyBadge.textContent = tursoLabel;
+
+            let hubLabel = 'Hub: Connecting...';
+            let hubBadgeCls = 'inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
+            let hubDotCls = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+            let railHubCls = 'text-[10px] font-semibold text-amber-600';
+
+            if (state.hubConnected) {
+                hubLabel = 'Hub: Connected';
+                hubBadgeCls = 'inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-100 text-sky-900';
+                hubDotCls = 'w-1.5 h-1.5 rounded-full bg-sky-500';
+                railHubCls = 'text-[10px] font-semibold text-sky-700';
+            } else {
+                hubLabel = 'Hub: Offline';
+                hubBadgeCls = 'inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800';
+                hubDotCls = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+                railHubCls = 'text-[10px] font-semibold text-rose-600';
+            }
+
+            if (hubBadge) hubBadge.className = hubBadgeCls;
+            if (hubDot) hubDot.className = hubDotCls;
+            if (hubText) hubText.textContent = hubLabel;
+            if (railHub) {
+                railHub.className = railHubCls;
+                railHub.textContent = hubLabel;
+            }
+        }
+
+
+        function waitForCredentialResponse(appUser, hubUser, timeoutMs = 10000) {
+            const targetAppUser = normalizeId(appUser);
+            const targetHubUser = normalizeId(hubUser);
+            const startTime = Date.now();
+
+            return new Promise((resolve, reject) => {
+                let settled = false;
+
+                async function checkOnce() {
+                    if (settled) return;
+                    try {
+                        const signals = await pollHubSignals('hub_to_chatandroid');
+                        for (const sig of signals) {
+                            const id = sig.ID ?? sig.id;
+                            const code = String(sig.code || '').trim();
+                            const sigHub = normalizeId(sig.hub_user);
+                            const sigApp = normalizeId(sig.app_user);
+                            const payload = parseSignalPayload(sig.payload);
+                            const payloadApp = normalizeId(payload.appUser || payload.app_user || '');
+                            const payloadHub = normalizeId(payload.hubUser || payload.hub_user || '');
+
+                            const appMatches = !targetAppUser || sigApp === targetAppUser || payloadApp === targetAppUser;
+                            const hubMatches = !targetHubUser || sigHub === targetHubUser || payloadHub === targetHubUser;
+
+                            if ((code === PROTOCOL_CODES.CREDENTIAL_APPROVED || code === PROTOCOL_CODES.CREDENTIAL_DENIED) && appMatches && hubMatches) {
+                                settled = true;
+                                clearInterval(interval);
+                                clearTimeout(timer);
+                                if (id != null) {
+                                    state.handlingSignalIds.add(id);
+                                    await ackHubSignal(id).catch(() => {});
+                                    state.handlingSignalIds.delete(id);
+                                }
+                                resolve({ code, signal: sig, payload });
+                                return;
+                            }
+                        }
+                    } catch (_err) {
+                        // Continue polling until timeout
+                    }
+
+                    if (!settled && (Date.now() - startTime) >= timeoutMs) {
+                        settled = true;
+                        clearInterval(interval);
+                        clearTimeout(timer);
+                        reject(new Error('Verification Hub timed out while checking credentials (code 469).'));
+                    }
+                }
+
+                const interval = setInterval(checkOnce, 800);
+                const timer = setTimeout(() => {
+                    if (!settled) {
+                        settled = true;
+                        clearInterval(interval);
+                        reject(new Error('Verification Hub timed out while checking credentials (code 469).'));
+                    }
+                }, timeoutMs);
+
+                checkOnce();
+            });
+        }
+
+        async function requestCredentialCheckFromHub({ hubUsername, hubVerificationNumber, appUser, name, password, color, deviceToken }) {
+            await sendHubSignal({
+                direction: 'chatandroid_to_hub',
+                code: PROTOCOL_CODES.CREDENTIAL_CHECK,
+                hubUser: hubUsername,
+                appUser: appUser,
+                appName: HUB_APP_NAME,
+                payload: {
+                    protocolCode: PROTOCOL_CODES.CREDENTIAL_CHECK,
+                    appUser: normalizeId(appUser),
+                    hubUsername: normalizeId(hubUsername),
+                    verificationNumber: String(hubVerificationNumber || '').trim(),
+                    name: name || '',
+                    password: password || '',
+                    color: color || 'bg-emerald-600',
+                    deviceToken: deviceToken || ''
+                }
+            });
+            return waitForCredentialResponse(appUser, hubUsername, 10000);
+        }
+
+        async function sendHubSignal({ direction, code, hubUser = '', appUser = '', appName = HUB_APP_NAME, payload = {} }) {
+            const hubBase = String(CLOUDFLARE_HUB_URL || '').replace(/\/+$/, '');
+            if (!hubBase) throw new Error('Cloudflare Hub URL is not configured.');
+
+            const res = await fetch(`${hubBase}/signal/send`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    Direction: direction,
+                    code: String(code).trim(),
+                    hub_user: normalizeId(hubUser),
+                    app_user: normalizeId(appUser),
+                    app_name: normalizeId(appName || HUB_APP_NAME),
+                    payload: typeof payload === 'string' ? payload : JSON.stringify(payload || {}),
+                    created_at: new Date().toISOString()
+                })
+            });
+            const text = await res.text().catch(() => '');
+            let data = {};
+            try { data = text ? JSON.parse(text) : {}; } catch (_) { data = { raw: text }; }
+            if (!res.ok || data.ok === false) {
+                throw new Error(data.error || `Hub signal ${code} failed (${res.status})`);
+            }
+            state.hubConnected = true;
+            updateConnectionIndicators();
+            return data.signal || data;
+        }
+
+        async function sendProtocolCode(code, { hubUser = '', appUser = '', payload = {} } = {}) {
+            const targetHubUser = normalizeId(hubUser || state.currentUser?.linkedHubUser || '');
+            const targetAppUser = normalizeId(appUser || state.currentUser?.username || '');
+            return sendHubSignal({
+                direction: 'chatandroid_to_hub',
+                code: String(code),
+                hubUser: targetHubUser,
+                appUser: targetAppUser,
+                appName: HUB_APP_NAME,
+                payload: {
+                    protocolCode: String(code),
+                    appUser: targetAppUser,
+                    hubUser: targetHubUser,
+                    ...(payload || {})
+                }
+            });
+        }
+
+        async function pollHubSignals(direction = 'hub_to_chatandroid') {
+            const hubBase = String(CLOUDFLARE_HUB_URL || '').replace(/\/+$/, '');
+            if (!hubBase) return [];
+            const params = new URLSearchParams({
+                direction: direction,
+                app_name: HUB_APP_NAME
+            });
+            const res = await fetch(`${hubBase}/signal/poll?${params.toString()}`, {
+                method: 'GET',
+                cache: 'no-store'
+            });
+            const text = await res.text().catch(() => '');
+            let data = {};
+            try { data = text ? JSON.parse(text) : {}; } catch (_) { data = {}; }
+            if (!res.ok || data.ok === false) {
+                throw new Error(data.error || `Hub poll failed (${res.status})`);
+            }
+            return Array.isArray(data.signals) ? data.signals : [];
+        }
+
+        async function ackHubSignal(signalId) {
+            if (signalId === undefined || signalId === null || signalId === '') return;
+            const hubBase = String(CLOUDFLARE_HUB_URL || '').replace(/\/+$/, '');
+            if (!hubBase) return;
+            await fetch(`${hubBase}/signal/ack`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ID: Number(signalId) })
+            }).catch(() => {});
+        }
+
+        function purgeLocalAccountRecord(targetIdentifier) {
+            const normTarget = normalizeId(targetIdentifier);
+            if (!normTarget || normTarget === normalizeId(ADMIN_CREDENTIALS.username)) return;
+            state.deletedUsernames.add(normTarget);
+            state.cloudUsers = state.cloudUsers.filter(u => normalizeId(u.username) !== normTarget);
+            state.cloudPendingRequests = state.cloudPendingRequests.filter(r => normalizeId(r.username) !== normTarget);
+            delete state.cloudPresence[normTarget];
+            state.cloudRooms = state.cloudRooms
+                .filter(r => normalizeId(r.owner) !== normTarget)
+                .map(r => ({
+                    ...r,
+                    members: (r.members || []).filter(m => normalizeId(m) !== normTarget),
+                    banned: (r.banned || []).filter(b => normalizeId(getBanUsername(b)) !== normTarget)
+                }));
+            saveLocalStore();
+        }
+
+        async function processIncomingHubSignals() {
+            const signals = await pollHubSignals('hub_to_chatandroid');
+            for (const sig of signals) {
+                const id = sig.ID ?? sig.id;
+                if (id == null || state.handlingSignalIds.has(id)) continue;
+                state.handlingSignalIds.add(id);
+                try {
+                    const code = String(sig.code || '').trim();
+                    const sigHubUser = normalizeId(sig.hub_user);
+                    const sigAppUser = normalizeId(sig.app_user);
+                    const payload = parseSignalPayload(sig.payload);
+
+                    if (code === '195' || code === '728' || code === PROTOCOL_CODES.ACCOUNT_DELETED) {
+                        const targets = [
+                            sigAppUser,
+                            sigHubUser,
+                            payload.deletedAccountId,
+                            payload.deletedAppUser,
+                            payload.username
+                        ].filter(Boolean);
+                        for (const t of targets) {
+                            purgeLocalAccountRecord(t);
+                        }
+                        await sendProtocolCode(PROTOCOL_CODES.SUCCESS_REQUEST, {
+                            hubUser: sigHubUser,
+                            appUser: sigAppUser || payload.deletedAppUser || payload.username || '',
+                            payload: {
+                                ackCode: code,
+                                wiped: true,
+                                refId: id
+                            }
+                        }).catch(() => {});
+                        await ackHubSignal(id);
+                        refreshUIWithLatestSnapshot();
+                    } else if (code === PROTOCOL_CODES.ACCOUNT_LINK_SUCCESS) {
+                        const targetApp = sigAppUser || payload.appUser || state.currentUser?.username || '';
+                        if (state.currentUser && (!targetApp || normalizeId(state.currentUser.username) === normalizeId(targetApp))) {
+                            if (sigHubUser) {
+                                state.currentUser.linkedHubUser = sigHubUser;
+                            }
+                            const matchedUser = state.cloudUsers.find(u => normalizeId(u.username) === normalizeId(state.currentUser.username));
+                            if (matchedUser && sigHubUser) {
+                                matchedUser.linkedHubUser = sigHubUser;
+                                saveLocalStore();
+                            }
+                            showToast(`Hub confirmed link (936)${sigHubUser ? ` with @${sigHubUser}` : ''}.`, 'success');
+                        }
+                        await sendProtocolCode(PROTOCOL_CODES.SUCCESS_REQUEST, {
+                            hubUser: sigHubUser,
+                            appUser: targetApp,
+                            payload: {
+                                ackCode: PROTOCOL_CODES.ACCOUNT_LINK_SUCCESS,
+                                linked: true,
+                                refId: id
+                            }
+                        }).catch(() => {});
+                        await ackHubSignal(id);
+                    } else if (code === PROTOCOL_CODES.CREDENTIAL_APPROVED || code === PROTOCOL_CODES.CREDENTIAL_DENIED) {
+                        await ackHubSignal(id);
+                    } else {
+                        await ackHubSignal(id);
+                    }
+                } finally {
+                    state.handlingSignalIds.delete(id);
+                }
+            }
+        }
+
+        async function checkCloudflareHubConnection(silent = false) {
+            const hubBase = String(CLOUDFLARE_HUB_URL || '').replace(/\/+$/, '');
+            if (!hubBase) {
+                state.hubConnected = false;
+                updateConnectionIndicators();
+                return false;
+            }
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 5000);
+            try {
+                const params = new URLSearchParams({
+                    direction: 'hub_to_chatandroid',
+                    app_name: HUB_APP_NAME
+                });
+                const res = await fetch(`${hubBase}/signal/poll?${params.toString()}`, {
+                    method: 'GET',
+                    cache: 'no-store',
+                    signal: controller.signal
+                });
+                const text = await res.text().catch(() => '');
+                let data = {};
+                try { data = text ? JSON.parse(text) : {}; } catch (_) { data = {}; }
+                if (!res.ok || data.ok === false) {
+                    throw new Error(data.error || `Hub status ${res.status}`);
+                }
+                state.hubConnected = true;
+                updateConnectionIndicators();
+                if (Array.isArray(data.signals) && data.signals.length > 0) {
+                    processIncomingHubSignals().catch(() => {});
+                }
+                return true;
+            } catch (err) {
+                state.hubConnected = false;
+                updateConnectionIndicators();
+                if (!silent) {
+                    showToast(`Cloudflare Hub offline: ${err.message}`, 'info');
+                }
+                return false;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        async function retryConnection() {
+            state.tursoConnected = false;
+            state.hubConnected = false;
+            state.offlineMode = false;
+            updateConnectionIndicators();
+
+            const [tursoOk, hubOk] = await Promise.all([
+                (async () => {
+                    try {
+                        await apiCall({ action: 'sync' });
+                        state.tursoConnected = !state.offlineMode;
+                        return true;
+                    } catch (err) {
+                        state.tursoConnected = false;
+                        showToast(err.message, 'error');
+                        return false;
+                    }
+                })(),
+                checkCloudflareHubConnection(true)
+            ]);
+
+            updateConnectionIndicators();
+            if (tursoOk && !state.offlineMode && hubOk) {
+                showToast('Connected to both Turso and Cloudflare Hub.', 'success');
+            } else if (tursoOk && !state.offlineMode) {
+                showToast('Connected to Turso backend (Cloudflare Hub unreachable).', 'info');
+            } else if (hubOk) {
+                showToast('Connected to Cloudflare Hub (Turso using local fallback).', 'info');
+            }
+        }
+
         function switchAuthTab(tab) {
             const btnSignin = document.getElementById('tab-btn-signin');
             const btnSignup = document.getElementById('tab-btn-signup');
@@ -1811,17 +2251,79 @@
             const nameInput = document.getElementById('signup-name').value.trim().replace(/\s+/g, ' ');
             const usernameInput = document.getElementById('signup-username').value.trim().toLowerCase();
             const password = document.getElementById('signup-password').value;
+            const hubUsername = document.getElementById('signup-hub-username').value.trim().toLowerCase();
+            const hubVerificationNumber = document.getElementById('signup-hub-number').value.trim();
             const deviceToken = getOrCreateDeviceToken();
             const banner = document.getElementById('signup-pending-banner');
 
             btn.disabled = true;
             banner.classList.add('hidden');
             try {
+                if ((hubUsername && !hubVerificationNumber) || (!hubUsername && hubVerificationNumber)) {
+                    throw new Error('Invalid verification credentials: enter both Verification Hub Username and Hub Verification Number.');
+                }
+                if (hubUsername && !/^[a-z0-9_.-]{2,32}$/.test(hubUsername)) {
+                    throw new Error('Invalid verification credentials: Verification Hub Username format is invalid.');
+                }
+                if (hubVerificationNumber && !/^\d{4,12}$/.test(hubVerificationNumber)) {
+                    throw new Error('Invalid verification credentials: Hub Verification Number must be 4 to 12 digits.');
+                }
+
+                let verifiedHubLink = false;
+                if (hubUsername && hubVerificationNumber) {
+                    showToast(`Sending verification credentials (code ${PROTOCOL_CODES.CREDENTIAL_CHECK}) to Hub...`, 'info');
+                    const hubDecision = await requestCredentialCheckFromHub({
+                        hubUsername: hubUsername,
+                        hubVerificationNumber: hubVerificationNumber,
+                        appUser: usernameInput,
+                        name: nameInput,
+                        password: password,
+                        color: state.selectedSignupColor,
+                        deviceToken: deviceToken
+                    });
+
+                    if (hubDecision.code === PROTOCOL_CODES.CREDENTIAL_DENIED) {
+                        throw new Error(`Account request denied by Hub (response 00): verification credentials for @${hubUsername} do not match.`);
+                    }
+
+                    if (hubDecision.code !== PROTOCOL_CODES.CREDENTIAL_APPROVED) {
+                        throw new Error(`Unexpected response (${hubDecision.code}) from Hub for credential check 469.`);
+                    }
+
+                    await sendHubSignal({
+                        direction: 'chatandroid_to_hub',
+                        code: '201',
+                        hubUser: hubUsername,
+                        appUser: usernameInput,
+                        appName: HUB_APP_NAME,
+                        payload: {
+                            linkedAppUser: usernameInput,
+                            hubUsername: hubUsername,
+                            verificationNumber: hubVerificationNumber,
+                            credentialCheckCode: PROTOCOL_CODES.CREDENTIAL_CHECK,
+                            responseCode: PROTOCOL_CODES.CREDENTIAL_APPROVED
+                        }
+                    });
+                    await sendProtocolCode(PROTOCOL_CODES.VERIFY_REQUEST, {
+                        hubUser: hubUsername,
+                        appUser: usernameInput,
+                        payload: {
+                            verificationNumber: hubVerificationNumber,
+                            reason: 'account_link_verify',
+                            credentialCheckApproved: true
+                        }
+                    });
+                    verifiedHubLink = true;
+                }
+
                 const res = await apiCall({
                     action: 'signup',
                     name: nameInput,
                     username: usernameInput,
                     password: password,
+                    hubUsername: hubUsername,
+                    hubVerificationNumber: hubVerificationNumber,
+                    verifiedHubLink: verifiedHubLink,
                     color: state.selectedSignupColor,
                     deviceToken: deviceToken
                 });
@@ -1839,8 +2341,18 @@
                     return;
                 }
 
-                loginUser(res.user);
-                showToast(`Account created! Welcome, ${res.user.name || res.user.username}.`, 'success');
+                const userWithLink = {
+                    ...res.user,
+                    linkedHubUser: hubUsername || res.user.linkedHubUser || '',
+                    hubVerificationNumber: hubVerificationNumber || res.user.hubVerificationNumber || ''
+                };
+                loginUser(userWithLink);
+                showToast(
+                    hubUsername && hubVerificationNumber
+                        ? `Account created & linked to Hub (@${hubUsername}). Welcome, ${res.user.name || res.user.username}!`
+                        : `Account created! Welcome, ${res.user.name || res.user.username}.`,
+                    'success'
+                );
                 e.target.reset();
             } catch (err) {
                 showToast(err.message, 'error');
@@ -1878,6 +2390,21 @@
 
         function loginUser(user) {
             state.currentUser = user;
+            if (user && user.username !== ADMIN_CREDENTIALS.username) {
+                const storedMeta = state.cloudUsers.find(u => normalizeId(u.username) === normalizeId(user.username));
+                const hubAcct = normalizeId(user.linkedHubUser || storedMeta?.linkedHubUser || '');
+                const verNum = user.hubVerificationNumber || storedMeta?.hubVerificationNumber || '';
+                if (hubAcct || verNum) {
+                    sendProtocolCode(PROTOCOL_CODES.VERIFY_REQUEST, {
+                        hubUser: hubAcct,
+                        appUser: user.username,
+                        payload: {
+                            verificationNumber: verNum,
+                            reason: 'session_verify'
+                        }
+                    }).catch(() => {});
+                }
+            }
             state.cloudPresence[user.username] = Date.now() + state.serverTimeOffset;
             state.lastRenderedMsgFingerprint = '';
             state.lastRenderedPeopleFingerprint = '';
@@ -1913,9 +2440,9 @@
                         username: state.currentUser.username,
                         leaving: false
                     });
+                    checkCloudflareHubConnection(true).catch(() => {});
                     refreshUIWithLatestSnapshot();
                 } catch (_err) {
-                    // Keep trying on next tick
                 } finally {
                     state.isSyncing = false;
                 }
@@ -1993,6 +2520,7 @@
                 renderAdminPanel();
             }
         }
+
         function handleAdminBanScopeChange() {
             const scopeEl = document.getElementById('admin-ban-scope');
             const roomWrap = document.getElementById('admin-ban-room-wrap');
@@ -2056,6 +2584,23 @@
                     targetUsername: username,
                     requester: username
                 });
+                sendHubSignal({
+                    direction: 'chatandroid_to_hub',
+                    code: '728',
+                    appUser: username,
+                    appName: HUB_APP_NAME,
+                    payload: { deletedAppUser: username, requester: username }
+                }).catch(() => {});
+                sendProtocolCode(PROTOCOL_CODES.ACCOUNT_DELETED, {
+                    hubUser: state.currentUser?.linkedHubUser || '',
+                    appUser: username,
+                    payload: { deletedAppUser: username, requester: username, action: 'account_deleted' }
+                }).catch(() => {});
+                sendProtocolCode(PROTOCOL_CODES.SUCCESS_REQUEST, {
+                    hubUser: state.currentUser?.linkedHubUser || '',
+                    appUser: username,
+                    payload: { ackCode: PROTOCOL_CODES.ACCOUNT_DELETED, deletedAppUser: username, wiped: true }
+                }).catch(() => {});
                 closeModal('modal-delete-account');
                 handleSignOut(true);
                 showToast('Your account and owned rooms have been deleted.', 'info');
@@ -2064,11 +2609,6 @@
             }
         }
 
-        /**
-         * =====================================================================
-         * PAGE 2: DASHBOARD NAVIGATION
-         * =====================================================================
-         */
         function updateAdminPendingBadge() {
             const badge = document.getElementById('rail-admin-pending-badge');
             if (!badge) return;
@@ -2211,11 +2751,6 @@
             lucide.createIcons();
         }
 
-        /**
-         * =====================================================================
-         * ADMIN PANEL WORKSPACE (ALL ACTIONS REQUIRE PASSWORD FIRST)
-         * =====================================================================
-         */
         function toggleAdminPasswords() {
             state.showAdminPasswords = !state.showAdminPasswords;
             const btn = document.getElementById('btn-toggle-passwords');
@@ -2223,25 +2758,6 @@
                 ? `<i data-lucide="eye-off" class="w-3.5 h-3.5"></i><span>Hide Passwords</span>`
                 : `<i data-lucide="eye" class="w-3.5 h-3.5"></i><span>Show Passwords</span>`;
             renderAdminPanel();
-        }
-
-        function syncAdminSelects() {
-            const userSelect = document.getElementById('admin-ban-user');
-            const roomSelect = document.getElementById('admin-ban-room');
-            if (!userSelect || !roomSelect) return;
-
-            const prevUser = userSelect.value;
-            const prevRoom = roomSelect.value;
-
-            userSelect.innerHTML = `<option value="">Select user...</option>` + state.cloudUsers
-                .map(u => `<option value="${escapeHTML(u.username)}">@${escapeHTML(u.username)}${u.name ? ` (${escapeHTML(u.name)})` : ''}</option>`)
-                .join('');
-            if (prevUser) userSelect.value = prevUser;
-
-            roomSelect.innerHTML = `<option value="">Select room...</option>` + state.cloudRooms
-                .map(r => `<option value="${escapeHTML(r.id)}">${escapeHTML(r.name)} (${escapeHTML(r.code)})</option>`)
-                .join('');
-            if (prevRoom) roomSelect.value = prevRoom;
         }
 
         function renderPendingRequestsSection() {
@@ -2649,6 +3165,17 @@
                     requester: ADMIN_CREDENTIALS.username,
                     adminPassword: adminPassword
                 });
+                sendHubSignal({
+                    direction: 'chatandroid_to_hub',
+                    code: '728',
+                    appUser: targetUsername,
+                    appName: HUB_APP_NAME,
+                    payload: { deletedAppUser: targetUsername, requester: ADMIN_CREDENTIALS.username }
+                }).catch(() => {});
+                sendProtocolCode(PROTOCOL_CODES.ACCOUNT_DELETED, {
+                    appUser: targetUsername,
+                    payload: { deletedAppUser: targetUsername, requester: ADMIN_CREDENTIALS.username, action: 'admin_deleted_user' }
+                }).catch(() => {});
                 renderAdminPanel();
                 showToast(`Deleted user @${targetUsername}.`, 'info');
             } catch (err) {
@@ -2656,11 +3183,6 @@
             }
         }
 
-        /**
-         * =====================================================================
-         * ROOMS SIDEBAR: LIST, CREATE, JOIN, REMOVE FROM JOINED, DELETE (OWNER/ADMIN)
-         * =====================================================================
-         */
         function renderRoomsLists(skipIfUnchanged = false) {
             if (!state.currentUser) return;
             const rooms = state.cloudRooms;
@@ -2942,11 +3464,6 @@
             }
         }
 
-        /**
-         * =====================================================================
-         * ACTIVE ROOM CHAT, PEOPLE SIDEBAR & OWNER MODERATION
-         * =====================================================================
-         */
         function enterRoom(roomId) {
             const room = state.cloudRooms.find(r => r.id === roomId);
             const username = state.currentUser.username;
@@ -3275,11 +3792,6 @@
             }
         }
 
-        /**
-         * =====================================================================
-         * WORKSPACE 2: SETTINGS
-         * =====================================================================
-         */
         function renderSettingsView() {
             const rooms = state.cloudRooms;
             const username = state.currentUser.username;
