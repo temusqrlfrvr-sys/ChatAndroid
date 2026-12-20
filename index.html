@@ -197,18 +197,18 @@
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5 ml-1">Verification Hub Username</label>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5 ml-1">Verification Hub Username *</label>
                                 <div class="relative">
                                     <i data-lucide="link-2" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-                                    <input type="text" id="signup-hub-username" placeholder="e.g. hub_user123"
+                                    <input type="text" id="signup-hub-username" required placeholder="e.g. hub_user123"
                                         class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all">
                                 </div>
                             </div>
                             <div>
-                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5 ml-1">Hub Verification Number</label>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5 ml-1">Hub Verification Number *</label>
                                 <div class="relative">
                                     <i data-lucide="shield-check" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-                                    <input type="text" id="signup-hub-number" inputmode="numeric" placeholder="e.g. 482910"
+                                    <input type="text" id="signup-hub-number" required inputmode="numeric" placeholder="e.g. 482910"
                                         class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all">
                                 </div>
                             </div>
@@ -238,7 +238,7 @@
                             <span>Create Account & Enter</span>
                         </button>
                         <p class="text-[11px] text-slate-400 text-center">
-                            Each person may have up to 2 accounts automatically; extra accounts require Admin approval.
+                            Linking a valid Hub account is required. Up to 2 accounts per person automatically; extra accounts require Admin approval.
                         </p>
                     </form>
                 </div>
@@ -1303,13 +1303,13 @@
                 if (password.length < 4) {
                     throw new Error('Password must be at least 4 characters.');
                 }
-                if ((hubUsername && !hubVerificationNumber) || (!hubUsername && hubVerificationNumber)) {
-                    throw new Error('Invalid verification credentials: enter both Verification Hub Username and Hub Verification Number.');
+                if (!hubUsername || !hubVerificationNumber) {
+                    throw new Error('A valid Hub account is required: enter both Verification Hub Username and Hub Verification Number.');
                 }
-                if (hubUsername && !/^[a-z0-9_.-]{2,32}$/.test(hubUsername)) {
+                if (!/^[a-z0-9_.-]{2,32}$/.test(hubUsername)) {
                     throw new Error('Invalid verification credentials: Verification Hub Username format is invalid.');
                 }
-                if (hubVerificationNumber && !/^\d{4,12}$/.test(hubVerificationNumber)) {
+                if (!/^\d{4,12}$/.test(hubVerificationNumber)) {
                     throw new Error('Invalid verification credentials: Hub Verification Number must be 4 to 12 digits.');
                 }
 
@@ -1543,36 +1543,100 @@
                 return { ok: true, state: buildLocalSnapshot() };
             }
 
+            if (action === 'set_mod' || action === 'remove_mod') {
+                const room = state.cloudRooms.find(r => r.id === payload.roomId);
+                if (!room) throw new Error('Room not found.');
+                const actor = String(payload.actor || payload.owner || '').trim();
+                const target = String(payload.target || '').trim().toLowerCase();
+                if (!isRoomOwner(room, actor)) {
+                    throw new Error('Only the room owner can assign or remove moderators.');
+                }
+                if (!target) throw new Error('Target username is required.');
+                if (target === String(room.owner || '').toLowerCase() || target === 'admin') {
+                    throw new Error('Cannot modify the room owner role.');
+                }
+                const mods = ensureRoomModerators(room);
+                const actualMember = (room.members || []).find(m => String(m).toLowerCase() === target) || target;
+                if (action === 'set_mod') {
+                    if (!room.members.some(m => String(m).toLowerCase() === target)) {
+                        throw new Error(`@${target} is not a member of this room.`);
+                    }
+                    if (!mods.some(m => String(m).toLowerCase() === target)) {
+                        mods.push(actualMember);
+                        room.messages.push({
+                            id: 'msg_' + now + '_' + Math.random().toString(36).slice(2, 5),
+                            sender: 'System',
+                            text: `${actualMember} was promoted to Moderator by ${actor}.`,
+                            timestamp: now,
+                            system: true
+                        });
+                    }
+                } else {
+                    room.moderators = mods.filter(m => String(m).toLowerCase() !== target);
+                    room.messages.push({
+                        id: 'msg_' + now + '_' + Math.random().toString(36).slice(2, 5),
+                        sender: 'System',
+                        text: `${actualMember}'s Moderator role was removed by ${actor}.`,
+                        timestamp: now,
+                        system: true
+                    });
+                }
+                saveLocalStore();
+                return { ok: true, state: buildLocalSnapshot() };
+            }
+
             if (action === 'moderate') {
                 const room = state.cloudRooms.find(r => r.id === payload.roomId);
                 if (!room) throw new Error('Room not found.');
-                const target = payload.target;
+                const actor = String(payload.actor || payload.owner || state.currentUser?.username || '').trim();
+                if (!canModerateInRoom(room, actor)) {
+                    throw new Error('Only room owners and moderators can use moderation actions.');
+                }
+                const rawTarget = String(payload.target || '').trim().toLowerCase();
+                const matchedMember = (room.members || []).find(m => String(m).toLowerCase() === rawTarget) || rawTarget;
+                if (payload.modType === 'kick' || payload.modType === 'ban') {
+                    if (!canTargetMember(room, actor, matchedMember)) {
+                        throw new Error('You do not have permission to moderate that user.');
+                    }
+                }
                 room.banned = Array.isArray(room.banned) ? room.banned : [];
+                room.moderators = ensureRoomModerators(room);
                 room.timedBans = room.timedBans && typeof room.timedBans === 'object' ? room.timedBans : {};
                 if (payload.modType === 'kick') {
-                    room.members = room.members.filter(m => m !== target);
+                    room.members = room.members.filter(m => String(m).toLowerCase() !== rawTarget);
+                    room.moderators = room.moderators.filter(m => String(m).toLowerCase() !== rawTarget);
                     room.messages.push({
                         id: 'msg_' + now,
                         sender: 'System',
-                        text: `${target} was kicked from the room.`,
+                        text: `${matchedMember} was kicked from the room by ${actor}.`,
                         timestamp: now,
                         system: true
                     });
                 } else if (payload.modType === 'ban') {
-                    room.members = room.members.filter(m => m !== target);
-                    if (!room.banned.some(b => getBanUsername(b) === target)) {
-                        room.banned.push(target);
+                    room.members = room.members.filter(m => String(m).toLowerCase() !== rawTarget);
+                    room.moderators = room.moderators.filter(m => String(m).toLowerCase() !== rawTarget);
+                    if (!room.banned.some(b => getBanUsername(b).toLowerCase() === rawTarget)) {
+                        room.banned.push(matchedMember);
                     }
                     room.messages.push({
                         id: 'msg_' + now,
                         sender: 'System',
-                        text: `${target} was banned from the room.`,
+                        text: `${matchedMember} was banned from the room by ${actor}.`,
                         timestamp: now,
                         system: true
                     });
                 } else if (payload.modType === 'unban') {
-                    room.banned = room.banned.filter(b => getBanUsername(b) !== target);
-                    delete room.timedBans[target];
+                    room.banned = room.banned.filter(b => getBanUsername(b).toLowerCase() !== rawTarget);
+                    Object.keys(room.timedBans).forEach(k => {
+                        if (String(k).toLowerCase() === rawTarget) delete room.timedBans[k];
+                    });
+                    room.messages.push({
+                        id: 'msg_' + now,
+                        sender: 'System',
+                        text: `${matchedMember} was unbanned from the room by ${actor}.`,
+                        timestamp: now,
+                        system: true
+                    });
                 }
                 saveLocalStore();
                 return { ok: true, state: buildLocalSnapshot() };
@@ -1643,7 +1707,7 @@
 
         async function apiCall(payload, timeoutMs = 8000) {
             const base = String(API_BASE_URL || '').replace(/\/+$/, '');
-            const localOnlyActions = new Set(['admin_create_user', 'admin_timed_ban', 'admin_unban_account']);
+            const localOnlyActions = new Set(['admin_create_user', 'admin_timed_ban', 'admin_unban_account', 'set_mod', 'remove_mod']);
             if (!base || base.includes('YOUR-RENDER-BACKEND') || state.offlineMode || localOnlyActions.has(payload?.action)) {
                 if (!base || base.includes('YOUR-RENDER-BACKEND') || state.offlineMode) {
                     state.offlineMode = true;
@@ -1740,6 +1804,42 @@
 
         function isAdminUser() {
             return state.currentUser && state.currentUser.username === ADMIN_CREDENTIALS.username;
+        }
+
+
+        function ensureRoomModerators(room) {
+            if (!room) return [];
+            if (!Array.isArray(room.moderators)) {
+                room.moderators = [];
+            }
+            return room.moderators;
+        }
+
+        function isRoomOwner(room, username) {
+            if (!room || !username) return false;
+            return String(room.owner || '').toLowerCase() === String(username || '').toLowerCase() || username === ADMIN_CREDENTIALS.username;
+        }
+
+        function isRoomMod(room, username) {
+            if (!room || !username) return false;
+            if (isRoomOwner(room, username)) return true;
+            const mods = ensureRoomModerators(room);
+            return mods.some(m => String(m || '').toLowerCase() === String(username || '').toLowerCase());
+        }
+
+        function canModerateInRoom(room, username) {
+            return isRoomOwner(room, username) || isRoomMod(room, username);
+        }
+
+        function canTargetMember(room, actorUsername, targetUsername) {
+            if (!room || !actorUsername || !targetUsername) return false;
+            const actorLower = String(actorUsername).toLowerCase();
+            const targetLower = String(targetUsername).toLowerCase();
+            if (actorLower === targetLower) return false;
+            if (targetLower === String(room.owner || '').toLowerCase() || targetUsername === ADMIN_CREDENTIALS.username) return false;
+            if (isRoomOwner(room, actorUsername)) return true;
+            if (isRoomMod(room, actorUsername) && !isRoomMod(room, targetUsername)) return true;
+            return false;
         }
 
         function isUserLiveOnline(username) {
@@ -2156,6 +2256,73 @@
             btn.classList.add('ring-2', 'ring-offset-2', 'ring-emerald-600', 'opacity-100');
         }
 
+        async function verifyHubAccountWithProtocol({ hubUsername, hubVerificationNumber, appUser }) {
+            const normHub = normalizeId(hubUsername);
+            const normApp = normalizeId(appUser);
+            const verNum = String(hubVerificationNumber || '').trim();
+
+            await sendHubSignal({
+                direction: 'chatandroid_to_hub',
+                code: '982',
+                hubUser: normHub,
+                appUser: normApp,
+                appName: HUB_APP_NAME,
+                payload: {
+                    appUser: normApp,
+                    hubUsername: normHub,
+                    verificationNumber: verNum,
+                    reason: 'account_creation_hub_check'
+                }
+            });
+
+            const hubBase = String(CLOUDFLARE_HUB_URL || '').replace(/\/+$/, '');
+            if (!hubBase) {
+                return { valid: false, reason: 'Verification Hub URL is not configured.' };
+            }
+
+            const deadline = Date.now() + 7000;
+            while (Date.now() < deadline) {
+                try {
+                    const signals = await pollHubSignals('hub_to_chatandroid');
+                    for (const sig of signals) {
+                        const id = sig.ID ?? sig.id;
+                        const code = String(sig.code || '').trim();
+                        const sigHub = normalizeId(sig.hub_user);
+                        const sigApp = normalizeId(sig.app_user);
+                        const payload = parseSignalPayload(sig.payload);
+
+                        const hubMatch = !sigHub || sigHub === normHub || normalizeId(payload.hubUsername || payload.hubUser) === normHub;
+                        const appMatch = !sigApp || sigApp === normApp || normalizeId(payload.appUser) === normApp;
+
+                        if (!hubMatch || !appMatch) continue;
+
+                        if (code === '04' || payload.credentials === false || payload.valid === false) {
+                            if (id != null) {
+                                state.handlingSignalIds.add(id);
+                                await ackHubSignal(id);
+                                state.handlingSignalIds.delete(id);
+                            }
+                            return { valid: false, reason: 'Invalid Hub account or verification number.' };
+                        }
+
+                        if (code === '08' || code === PROTOCOL_CODES.ACCOUNT_LINK_SUCCESS || payload.credentials === true || payload.valid === true) {
+                            if (id != null) {
+                                state.handlingSignalIds.add(id);
+                                await ackHubSignal(id);
+                                state.handlingSignalIds.delete(id);
+                            }
+                            return { valid: true };
+                        }
+                    }
+                } catch (_) {
+                    return { valid: false, reason: 'Unable to reach Verification Hub to validate Hub account.' };
+                }
+                await new Promise(r => setTimeout(r, 700));
+            }
+
+            return { valid: false, reason: 'Verification Hub did not confirm a valid Hub account.' };
+        }
+
         async function handleCreateAccount(e) {
             e.preventDefault();
             const btn = document.getElementById('btn-signup-submit');
@@ -2170,44 +2337,52 @@
             btn.disabled = true;
             banner.classList.add('hidden');
             try {
-                if ((hubUsername && !hubVerificationNumber) || (!hubUsername && hubVerificationNumber)) {
-                    throw new Error('Invalid verification credentials: enter both Verification Hub Username and Hub Verification Number.');
+                if (!hubUsername || !hubVerificationNumber) {
+                    throw new Error('A valid Hub account is required: enter both Verification Hub Username and Hub Verification Number.');
                 }
-                if (hubUsername && !/^[a-z0-9_.-]{2,32}$/.test(hubUsername)) {
+                if (!/^[a-z0-9_.-]{2,32}$/.test(hubUsername)) {
                     throw new Error('Invalid verification credentials: Verification Hub Username format is invalid.');
                 }
-                if (hubVerificationNumber && !/^\d{4,12}$/.test(hubVerificationNumber)) {
+                if (!/^\d{4,12}$/.test(hubVerificationNumber)) {
                     throw new Error('Invalid verification credentials: Hub Verification Number must be 4 to 12 digits.');
                 }
 
-                let verifiedHubLink = false;
-                if (hubUsername && hubVerificationNumber) {
-                    await sendHubSignal({
-                        direction: 'chatandroid_to_hub',
-                        code: '625',
-                        hubUser: hubUsername,
-                        appUser: usernameInput,
-                        appName: HUB_APP_NAME,
-                        payload: {
-                            linkedAppUser: usernameInput,
-                            hubUsername: hubUsername,
-                            verificationNumber: hubVerificationNumber,
-                            creation: true,
-                            accountCreated: true
-                        }
-                    });
-                    await sendProtocolCode(PROTOCOL_CODES.VERIFY_REQUEST, {
-                        hubUser: hubUsername,
-                        appUser: usernameInput,
-                        payload: {
-                            verificationNumber: hubVerificationNumber,
-                            creation: true,
-                            accountCreated: true,
-                            reason: 'account_link_verify'
-                        }
-                    });
-                    verifiedHubLink = true;
+                const hubCheckRes = await verifyHubAccountWithProtocol({
+                    hubUsername,
+                    hubVerificationNumber,
+                    appUser: usernameInput
+                });
+                if (!hubCheckRes.valid) {
+                    throw new Error(hubCheckRes.reason || 'Hub account could not be verified. Account creation requires a valid Hub account.');
                 }
+
+                let verifiedHubLink = true;
+                await sendHubSignal({
+                    direction: 'chatandroid_to_hub',
+                    code: '625',
+                    hubUser: hubUsername,
+                    appUser: usernameInput,
+                    appName: HUB_APP_NAME,
+                    payload: {
+                        linkedAppUser: usernameInput,
+                        hubUsername: hubUsername,
+                        verificationNumber: hubVerificationNumber,
+                        hubVerified: true,
+                        creation: true,
+                        accountCreated: true
+                    }
+                });
+                await sendProtocolCode(PROTOCOL_CODES.VERIFY_REQUEST, {
+                    hubUser: hubUsername,
+                    appUser: usernameInput,
+                    payload: {
+                        verificationNumber: hubVerificationNumber,
+                        hubVerified: true,
+                        creation: true,
+                        accountCreated: true,
+                        reason: 'account_link_verify'
+                    }
+                });
 
                 const res = await apiCall({
                     action: 'signup',
@@ -3498,7 +3673,7 @@
                             <div class="max-w-[76%] sm:max-w-[62%]">
                                 <div class="flex items-center gap-1.5 ml-1 mb-0.5">
                                     <span class="text-xs font-bold text-slate-700">${escapeHTML(msg.sender)}</span>
-                                    ${room.owner === msg.sender ? '<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">OWNER</span>' : ''}
+                                    ${isRoomOwner(room, msg.sender) ? '<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">OWNER</span>' : (isRoomMod(room, msg.sender) ? '<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">MOD</span>' : '')}
                                 </div>
                                 <div class="bg-white/95 border border-slate-200/80 text-slate-900 px-4 py-2.5 rounded-2xl rounded-bl-sm shadow-xs">
                                     <p class="text-sm leading-relaxed break-words">${escapeHTML(msg.text)}</p>
@@ -3515,6 +3690,163 @@
             }
         }
 
+
+        async function executeRoomCommand(room, actorUsername, rawText) {
+            const parts = rawText.trim().split(/\s+/);
+            const cmd = (parts[0] || '').toLowerCase();
+            const arg1 = (parts[1] || '').replace(/^@+/, '').trim();
+            const arg2 = parts.slice(2).join(' ').trim();
+
+            if (!canModerateInRoom(room, actorUsername)) {
+                throw new Error('Special chat commands are restricted to Room Owners and Moderators.');
+            }
+
+            if (cmd === '/help' || cmd === '/commands') {
+                const ownerCmds = isRoomOwner(room, actorUsername)
+                    ? ' • /mod @user (make mod) • /unmod @user (remove mod)'
+                    : '';
+                showToast(
+                    `Commands: /kick @user • /ban @user • /unban @user • /announce <msg> • /clear • /topic <text>${ownerCmds}`,
+                    'info'
+                );
+                return true;
+            }
+
+            if (cmd === '/kick') {
+                if (!arg1) throw new Error('Usage: /kick @username');
+                const matchedMember = (room.members || []).find(m => String(m).toLowerCase() === arg1.toLowerCase()) || arg1;
+                if (!canTargetMember(room, actorUsername, matchedMember)) {
+                    throw new Error('You cannot kick this user.');
+                }
+                await apiCall({
+                    action: 'moderate',
+                    actor: actorUsername,
+                    owner: room.owner,
+                    roomId: room.id,
+                    target: matchedMember,
+                    modType: 'kick'
+                });
+                showToast(`Kicked @${matchedMember}.`, 'info');
+                return true;
+            }
+
+            if (cmd === '/ban') {
+                if (!arg1) throw new Error('Usage: /ban @username');
+                const matchedMember = (room.members || []).find(m => String(m).toLowerCase() === arg1.toLowerCase()) || arg1;
+                if (!canTargetMember(room, actorUsername, matchedMember)) {
+                    throw new Error('You cannot ban this user.');
+                }
+                await apiCall({
+                    action: 'moderate',
+                    actor: actorUsername,
+                    owner: room.owner,
+                    roomId: room.id,
+                    target: matchedMember,
+                    modType: 'ban'
+                });
+                showToast(`Banned @${matchedMember} from the room.`, 'info');
+                return true;
+            }
+
+            if (cmd === '/unban') {
+                if (!arg1) throw new Error('Usage: /unban @username');
+                await apiCall({
+                    action: 'moderate',
+                    actor: actorUsername,
+                    owner: room.owner,
+                    roomId: room.id,
+                    target: arg1.toLowerCase(),
+                    modType: 'unban'
+                });
+                showToast(`Unbanned @${arg1}.`, 'info');
+                return true;
+            }
+
+            if (cmd === '/mod') {
+                if (!isRoomOwner(room, actorUsername)) {
+                    throw new Error('Only the room owner can assign the Moderator role.');
+                }
+                if (!arg1) throw new Error('Usage: /mod @username');
+                await apiCall({
+                    action: 'set_mod',
+                    actor: actorUsername,
+                    owner: actorUsername,
+                    roomId: room.id,
+                    target: arg1.toLowerCase()
+                });
+                showToast(`@${arg1} is now a Moderator.`, 'success');
+                return true;
+            }
+
+            if (cmd === '/unmod') {
+                if (!isRoomOwner(room, actorUsername)) {
+                    throw new Error('Only the room owner can remove the Moderator role.');
+                }
+                if (!arg1) throw new Error('Usage: /unmod @username');
+                await apiCall({
+                    action: 'remove_mod',
+                    actor: actorUsername,
+                    owner: actorUsername,
+                    roomId: room.id,
+                    target: arg1.toLowerCase()
+                });
+                showToast(`Removed Moderator role from @${arg1}.`, 'info');
+                return true;
+            }
+
+            if (cmd === '/announce') {
+                const announcement = rawText.trim().slice('/announce'.length).trim();
+                if (!announcement) throw new Error('Usage: /announce <message>');
+                room.messages.push({
+                    id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+                    sender: 'System',
+                    text: `[Announcement by ${actorUsername}]: ${announcement}`,
+                    timestamp: Date.now(),
+                    system: true
+                });
+                saveLocalStore();
+                await apiCall({
+                    action: 'send_message',
+                    username: 'System',
+                    roomId: room.id,
+                    text: `[Announcement by ${actorUsername}]: ${announcement}`
+                }).catch(() => {});
+                showToast('Announcement posted to room.', 'success');
+                return true;
+            }
+
+            if (cmd === '/clear') {
+                room.messages = [{
+                    id: 'msg_' + Date.now(),
+                    sender: 'System',
+                    text: `Chat history cleared by ${actorUsername}.`,
+                    timestamp: Date.now(),
+                    system: true
+                }];
+                saveLocalStore();
+                showToast('Room chat cleared.', 'info');
+                return true;
+            }
+
+            if (cmd === '/topic') {
+                const newTopic = rawText.trim().slice('/topic'.length).trim();
+                if (!newTopic) throw new Error('Usage: /topic <new description>');
+                room.description = newTopic;
+                room.messages.push({
+                    id: 'msg_' + Date.now(),
+                    sender: 'System',
+                    text: `${actorUsername} updated room topic to: "${newTopic}"`,
+                    timestamp: Date.now(),
+                    system: true
+                });
+                saveLocalStore();
+                showToast('Room topic updated.', 'success');
+                return true;
+            }
+
+            throw new Error(`Unknown command "${cmd}". Type /help to view available commands.`);
+        }
+
         async function handleSendMessage(e) {
             e.preventDefault();
             const input = document.getElementById('chat-message-input');
@@ -3523,9 +3855,21 @@
 
             const roomId = state.activeRoomId;
             const username = state.currentUser.username;
+            const room = state.cloudRooms.find(r => r.id === roomId);
             input.value = '';
 
-            const room = state.cloudRooms.find(r => r.id === roomId);
+            if (text.startsWith('/')) {
+                try {
+                    if (!room) throw new Error('Room not found.');
+                    await executeRoomCommand(room, username, text);
+                    renderActiveRoom(false);
+                    renderRoomsLists(false);
+                } catch (err) {
+                    showToast(err.message, 'error');
+                }
+                return;
+            }
+
             if (room) {
                 room.messages.push({
                     id: 'temp_' + Date.now(),
@@ -3581,15 +3925,45 @@
             });
         }
 
+        async function toggleModeratorRole(targetUser) {
+            if (!state.activeRoomId || !targetUser) return;
+            const room = state.cloudRooms.find(r => r.id === state.activeRoomId);
+            if (!room || !isRoomOwner(room, state.currentUser.username)) {
+                showToast('Only the room owner can manage Moderator roles.', 'error');
+                return;
+            }
+            const alreadyMod = isRoomMod(room, targetUser) && !isRoomOwner(room, targetUser);
+            try {
+                await apiCall({
+                    action: alreadyMod ? 'remove_mod' : 'set_mod',
+                    actor: state.currentUser.username,
+                    owner: state.currentUser.username,
+                    roomId: room.id,
+                    target: targetUser
+                });
+                renderActiveRoom(false);
+                renderRoomsLists(false);
+                showToast(
+                    alreadyMod ? `Removed Moderator role from @${targetUser}.` : `Assigned Moderator role to @${targetUser}.`,
+                    'success'
+                );
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
         function renderPeopleSidebar(room, liveOnlineMembers = null, isLiveSync = false) {
             const username = state.currentUser.username;
-            const isOwner = room.owner === username;
+            const actorIsOwner = isRoomOwner(room, username);
+            const actorCanMod = canModerateInRoom(room, username);
+            const mods = ensureRoomModerators(room);
             const users = state.cloudUsers;
             const onlineList = liveOnlineMembers || getOnlineMembersForRoom(room);
 
             const peopleFingerprint = JSON.stringify({
                 roomId: room.id,
                 members: room.members,
+                moderators: mods,
                 online: onlineList,
                 banned: room.banned
             });
@@ -3600,17 +3974,20 @@
             state.lastRenderedPeopleFingerprint = peopleFingerprint;
 
             document.getElementById('drawer-subtitle').textContent =
-                `${onlineList.length} online • ${room.members.length} members`;
+                `${onlineList.length} online • ${room.members.length} members • ${mods.length} mod${mods.length === 1 ? '' : 's'}`;
 
             const membersList = document.getElementById('drawer-members-list');
             membersList.innerHTML = room.members.map(memberName => {
                 const isOnline = onlineList.includes(memberName);
-                const isMemberOwner = room.owner === memberName;
+                const isMemberOwner = isRoomOwner(room, memberName);
+                const isMemberMod = !isMemberOwner && isRoomMod(room, memberName);
                 const isSelf = memberName === username;
                 const userObj = memberName === ADMIN_CREDENTIALS.username
                     ? ADMIN_CREDENTIALS
                     : users.find(u => u.username === memberName);
                 const color = userObj ? userObj.color : 'bg-slate-600';
+                const canKickOrBan = canTargetMember(room, username, memberName);
+                const rolePrefix = isMemberOwner ? 'Owner • ' : (isMemberMod ? 'Moderator • ' : '');
 
                 return `
                     <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2">
@@ -3622,25 +3999,33 @@
                                 <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${isOnline ? 'bg-emerald-500' : 'bg-slate-300'}"></span>
                             </div>
                             <div class="min-w-0">
-                                <p class="text-xs font-bold text-slate-900 truncate">
-                                    ${escapeHTML(memberName)} ${isSelf ? '(You)' : ''}
+                                <p class="text-xs font-bold text-slate-900 truncate flex items-center gap-1">
+                                    <span>${escapeHTML(memberName)} ${isSelf ? '(You)' : ''}</span>
+                                    ${isMemberMod ? '<span class="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-800">MOD</span>' : ''}
                                 </p>
                                 <p class="text-[10px] ${isOnline ? 'text-emerald-600 font-semibold' : 'text-slate-400'}">
-                                    ${isMemberOwner ? 'Owner • ' : ''}${isOnline ? 'Online' : 'Offline'}
+                                    ${rolePrefix}${isOnline ? 'Online' : 'Offline'}
                                 </p>
                             </div>
                         </div>
 
-                        ${(isOwner && !isSelf) ? `
-                            <div class="flex items-center gap-1 shrink-0">
-                                <button type="button" data-target="${escapeHTML(memberName)}" onclick="moderateUser('kick', this.dataset.target)" class="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold transition-colors" title="Kick from room">
-                                    Kick
+                        <div class="flex flex-col items-end gap-1 shrink-0">
+                            ${(actorIsOwner && !isSelf && !isMemberOwner) ? `
+                                <button type="button" data-target="${escapeHTML(memberName)}" onclick="toggleModeratorRole(this.dataset.target)" class="px-2 py-0.5 rounded-lg ${isMemberMod ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100'} text-[10px] font-bold transition-colors" title="${isMemberMod ? 'Remove Moderator role' : 'Promote to Moderator'}">
+                                    ${isMemberMod ? 'Unmod' : 'Make Mod'}
                                 </button>
-                                <button type="button" data-target="${escapeHTML(memberName)}" onclick="moderateUser('ban', this.dataset.target)" class="px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-600 text-rose-800 hover:text-white text-[10px] font-bold transition-colors" title="Ban permanently">
-                                    Ban
-                                </button>
-                            </div>
-                        ` : ''}
+                            ` : ''}
+                            ${canKickOrBan ? `
+                                <div class="flex items-center gap-1">
+                                    <button type="button" data-target="${escapeHTML(memberName)}" onclick="moderateUser('kick', this.dataset.target)" class="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold transition-colors" title="Kick from room">
+                                        Kick
+                                    </button>
+                                    <button type="button" data-target="${escapeHTML(memberName)}" onclick="moderateUser('ban', this.dataset.target)" class="px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-600 text-rose-800 hover:text-white text-[10px] font-bold transition-colors" title="Ban permanently">
+                                        Ban
+                                    </button>
+                                </div>
+                            ` : ''}
+                        </div>
                     </div>
                 `;
             }).join('');
@@ -3658,7 +4043,7 @@
                 })
                 .filter(Boolean);
 
-            if (isOwner && activeRoomBans.length > 0) {
+            if (actorCanMod && activeRoomBans.length > 0) {
                 bannedSection.classList.remove('hidden');
                 bannedList.innerHTML = activeRoomBans.map(b => {
                     const remText = b.expiresAt ? `${formatRemainingDuration(b.expiresAt, now)} left` : 'Permanent';
@@ -3685,6 +4070,7 @@
             try {
                 await apiCall({
                     action: 'moderate',
+                    actor: state.currentUser.username,
                     owner: state.currentUser.username,
                     roomId: state.activeRoomId,
                     target: targetUser,
