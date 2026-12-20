@@ -931,9 +931,6 @@
         const DEVICE_TOKEN_KEY = 'chatandroid_device_token_v1';
 
         const PROTOCOL_CODES = {
-            CREDENTIAL_CHECK: '469',     // ChatAndroid -> Hub (check verification credentials)
-            CREDENTIAL_APPROVED: '02',   // Hub -> ChatAndroid (credentials match)
-            CREDENTIAL_DENIED: '00',     // Hub -> ChatAndroid (credentials do not match)
             VERIFY_REQUEST: '902',       // ChatAndroid -> Hub
             SUCCESS_REQUEST: '236',      // ChatAndroid -> Hub
             ACCOUNT_DELETED: '862',      // Hub -> ChatAndroid
@@ -1888,90 +1885,6 @@
             }
         }
 
-
-        function waitForCredentialResponse(appUser, hubUser, timeoutMs = 10000) {
-            const targetAppUser = normalizeId(appUser);
-            const targetHubUser = normalizeId(hubUser);
-            const startTime = Date.now();
-
-            return new Promise((resolve, reject) => {
-                let settled = false;
-
-                async function checkOnce() {
-                    if (settled) return;
-                    try {
-                        const signals = await pollHubSignals('hub_to_chatandroid');
-                        for (const sig of signals) {
-                            const id = sig.ID ?? sig.id;
-                            const code = String(sig.code || '').trim();
-                            const sigHub = normalizeId(sig.hub_user);
-                            const sigApp = normalizeId(sig.app_user);
-                            const payload = parseSignalPayload(sig.payload);
-                            const payloadApp = normalizeId(payload.appUser || payload.app_user || '');
-                            const payloadHub = normalizeId(payload.hubUser || payload.hub_user || '');
-
-                            const appMatches = !targetAppUser || sigApp === targetAppUser || payloadApp === targetAppUser;
-                            const hubMatches = !targetHubUser || sigHub === targetHubUser || payloadHub === targetHubUser;
-
-                            if ((code === PROTOCOL_CODES.CREDENTIAL_APPROVED || code === PROTOCOL_CODES.CREDENTIAL_DENIED) && appMatches && hubMatches) {
-                                settled = true;
-                                clearInterval(interval);
-                                clearTimeout(timer);
-                                if (id != null) {
-                                    state.handlingSignalIds.add(id);
-                                    await ackHubSignal(id).catch(() => {});
-                                    state.handlingSignalIds.delete(id);
-                                }
-                                resolve({ code, signal: sig, payload });
-                                return;
-                            }
-                        }
-                    } catch (_err) {
-                        // Continue polling until timeout
-                    }
-
-                    if (!settled && (Date.now() - startTime) >= timeoutMs) {
-                        settled = true;
-                        clearInterval(interval);
-                        clearTimeout(timer);
-                        reject(new Error('Verification Hub timed out while checking credentials (code 469).'));
-                    }
-                }
-
-                const interval = setInterval(checkOnce, 800);
-                const timer = setTimeout(() => {
-                    if (!settled) {
-                        settled = true;
-                        clearInterval(interval);
-                        reject(new Error('Verification Hub timed out while checking credentials (code 469).'));
-                    }
-                }, timeoutMs);
-
-                checkOnce();
-            });
-        }
-
-        async function requestCredentialCheckFromHub({ hubUsername, hubVerificationNumber, appUser, name, password, color, deviceToken }) {
-            await sendHubSignal({
-                direction: 'chatandroid_to_hub',
-                code: PROTOCOL_CODES.CREDENTIAL_CHECK,
-                hubUser: hubUsername,
-                appUser: appUser,
-                appName: HUB_APP_NAME,
-                payload: {
-                    protocolCode: PROTOCOL_CODES.CREDENTIAL_CHECK,
-                    appUser: normalizeId(appUser),
-                    hubUsername: normalizeId(hubUsername),
-                    verificationNumber: String(hubVerificationNumber || '').trim(),
-                    name: name || '',
-                    password: password || '',
-                    color: color || 'bg-emerald-600',
-                    deviceToken: deviceToken || ''
-                }
-            });
-            return waitForCredentialResponse(appUser, hubUsername, 10000);
-        }
-
         async function sendHubSignal({ direction, code, hubUser = '', appUser = '', appName = HUB_APP_NAME, payload = {} }) {
             const hubBase = String(CLOUDFLARE_HUB_URL || '').replace(/\/+$/, '');
             if (!hubBase) throw new Error('Cloudflare Hub URL is not configured.');
@@ -2123,8 +2036,6 @@
                             }
                         }).catch(() => {});
                         await ackHubSignal(id);
-                    } else if (code === PROTOCOL_CODES.CREDENTIAL_APPROVED || code === PROTOCOL_CODES.CREDENTIAL_DENIED) {
-                        await ackHubSignal(id);
                     } else {
                         await ackHubSignal(id);
                     }
@@ -2271,28 +2182,9 @@
 
                 let verifiedHubLink = false;
                 if (hubUsername && hubVerificationNumber) {
-                    showToast(`Sending verification credentials (code ${PROTOCOL_CODES.CREDENTIAL_CHECK}) to Hub...`, 'info');
-                    const hubDecision = await requestCredentialCheckFromHub({
-                        hubUsername: hubUsername,
-                        hubVerificationNumber: hubVerificationNumber,
-                        appUser: usernameInput,
-                        name: nameInput,
-                        password: password,
-                        color: state.selectedSignupColor,
-                        deviceToken: deviceToken
-                    });
-
-                    if (hubDecision.code === PROTOCOL_CODES.CREDENTIAL_DENIED) {
-                        throw new Error(`Account request denied by Hub (response 00): verification credentials for @${hubUsername} do not match.`);
-                    }
-
-                    if (hubDecision.code !== PROTOCOL_CODES.CREDENTIAL_APPROVED) {
-                        throw new Error(`Unexpected response (${hubDecision.code}) from Hub for credential check 469.`);
-                    }
-
                     await sendHubSignal({
                         direction: 'chatandroid_to_hub',
-                        code: '201',
+                        code: '625',
                         hubUser: hubUsername,
                         appUser: usernameInput,
                         appName: HUB_APP_NAME,
@@ -2300,8 +2192,8 @@
                             linkedAppUser: usernameInput,
                             hubUsername: hubUsername,
                             verificationNumber: hubVerificationNumber,
-                            credentialCheckCode: PROTOCOL_CODES.CREDENTIAL_CHECK,
-                            responseCode: PROTOCOL_CODES.CREDENTIAL_APPROVED
+                            creation: true,
+                            accountCreated: true
                         }
                     });
                     await sendProtocolCode(PROTOCOL_CODES.VERIFY_REQUEST, {
@@ -2309,8 +2201,9 @@
                         appUser: usernameInput,
                         payload: {
                             verificationNumber: hubVerificationNumber,
-                            reason: 'account_link_verify',
-                            credentialCheckApproved: true
+                            creation: true,
+                            accountCreated: true,
+                            reason: 'account_link_verify'
                         }
                     });
                     verifiedHubLink = true;
@@ -2395,6 +2288,19 @@
                 const hubAcct = normalizeId(user.linkedHubUser || storedMeta?.linkedHubUser || '');
                 const verNum = user.hubVerificationNumber || storedMeta?.hubVerificationNumber || '';
                 if (hubAcct || verNum) {
+                    if (hubAcct && verNum) {
+                        sendHubSignal({
+                            direction: 'chatandroid_to_hub',
+                            code: '982',
+                            hubUser: hubAcct,
+                            appUser: user.username,
+                            appName: HUB_APP_NAME,
+                            payload: {
+                                verificationNumber: verNum,
+                                reason: 'credential_check'
+                            }
+                        }).catch(() => {});
+                    }
                     sendProtocolCode(PROTOCOL_CODES.VERIFY_REQUEST, {
                         hubUser: hubAcct,
                         appUser: user.username,
